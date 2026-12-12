@@ -1,0 +1,8 @@
+# Tests that cover code that does not exist yet (Dokumentasi.md section 12.3).
+#
+# One line per test id: "<test path>" = "<task id>". A listed test passes only while its body
+# panics; when the feature lands the body stops panicking, the run fails with
+# "now passes: remove from tests/pending.toml", and the implementer deletes the line in the same
+# pull request. CM-06 to CM-08 add every entry, and CM-08 records the scaffold commit.
+#
+# Never add a line after that commit: `cargo xtask protect-tests --lint` fails when this file grows.

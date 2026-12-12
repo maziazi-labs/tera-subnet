@@ -1,0 +1,47 @@
+name: Task
+description: One commit of the plan in Dokumentasi.md section 12.5.
+title: "<type>(<scope>): <lowercase description>"
+labels: ["type:task"]
+body:
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: "CM-nn from Dokumentasi.md section 12.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: lane
+    attributes:
+      label: Lane
+      options:
+        - lane:core
+        - lane:sql
+        - lane:sandbox
+        - lane:chain
+        - lane:ops
+        - lane:web
+        - lane:evidence
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Write scope
+      description: The files this task may change. Anything outside the list is out of scope.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance command
+      description: The command that must pass on the head commit. Paste its output in the pull request.
+    validations:
+      required: true
+  - type: input
+    id: blocked-by
+    attributes:
+      label: Blocked by
+      description: Issue numbers that must merge first, or "none".
+    validations:
+      required: true

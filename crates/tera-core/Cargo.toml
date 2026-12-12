@@ -1,0 +1,13 @@
+[package]
+name = "tera-core"
+description = "Wire types, JSON Schemas, error codes, constants, and configuration shared by every crate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+readme = "README.md"
+
+[lints]
+workspace = true

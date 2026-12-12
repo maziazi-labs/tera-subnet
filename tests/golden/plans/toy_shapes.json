@@ -1,0 +1,230 @@
+{
+ "_meta": {
+  "frozen_from": "tooling/prototypes/fixtures/make_plans.py on PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) (image mirror.gcr.io/library/postgres:16), 2026-12-12",
+  "schema": "cases[]: name, sql, indexes (px_<n> -> structure, as the validator maps index names back to IndexSpec), plan (EXPLAIN FORMAT JSON, no ANALYZE). expect.same_shape: each list must give one plan_shape_hash. expect.different_shape: each list must give pairwise different hashes.",
+  "reduction": "Node Type, Join Type, Scan Direction, Relation Name, index structure (looked up through `indexes`), child order. Costs, rows, literals, aliases, and index names are dropped (Dokumentasi.md section 8.6).",
+  "setup": [
+   "create table t(id int primary key, a int, b int, c text)",
+   "insert into t select i, i, i % 100, 'x' || i from generate_series(1, 50000) i",
+   "create table u(id int primary key, k int, v int)",
+   "insert into u select i, i % 50000 + 1, i % 10 from generate_series(1, 50000) i",
+   "analyze t",
+   "analyze u"
+  ],
+  "settings": [
+   "max_parallel_workers_per_gather = 0",
+   "jit = off"
+  ]
+ },
+ "schema_version": 1,
+ "cases": [
+  {
+   "name": "point_lookup_const_5",
+   "sql": "select id, b from t where a = 5",
+   "indexes": {
+    "px_1": {
+     "method": "btree",
+     "table": "t",
+     "columns": [
+      "a"
+     ],
+     "include": [],
+     "where": null
+    }
+   },
+   "plan": [
+    {
+     "Plan": {
+      "Node Type": "Index Scan",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Scan Direction": "Forward",
+      "Index Name": "px_1",
+      "Relation Name": "t",
+      "Alias": "t",
+      "Startup Cost": 0.29,
+      "Total Cost": 8.31,
+      "Plan Rows": 1,
+      "Plan Width": 8,
+      "Index Cond": "(a = 5)"
+     }
+    }
+   ]
+  },
+  {
+   "name": "point_lookup_const_777",
+   "sql": "select id, b from t where a = 777",
+   "indexes": {
+    "px_1": {
+     "method": "btree",
+     "table": "t",
+     "columns": [
+      "a"
+     ],
+     "include": [],
+     "where": null
+    }
+   },
+   "plan": [
+    {
+     "Plan": {
+      "Node Type": "Index Scan",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Scan Direction": "Forward",
+      "Index Name": "px_1",
+      "Relation Name": "t",
+      "Alias": "t",
+      "Startup Cost": 0.29,
+      "Total Cost": 8.31,
+      "Plan Rows": 1,
+      "Plan Width": 8,
+      "Index Cond": "(a = 777)"
+     }
+    }
+   ]
+  },
+  {
+   "name": "point_lookup_covering_index",
+   "sql": "select id, b from t where a = 5",
+   "indexes": {
+    "px_1": {
+     "method": "btree",
+     "table": "t",
+     "columns": [
+      "a"
+     ],
+     "include": [
+      "b"
+     ],
+     "where": null
+    }
+   },
+   "plan": [
+    {
+     "Plan": {
+      "Node Type": "Index Scan",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Scan Direction": "Forward",
+      "Index Name": "px_1",
+      "Relation Name": "t",
+      "Alias": "t",
+      "Startup Cost": 0.29,
+      "Total Cost": 8.31,
+      "Plan Rows": 1,
+      "Plan Width": 8,
+      "Index Cond": "(a = 5)"
+     }
+    }
+   ]
+  },
+  {
+   "name": "point_lookup_no_index",
+   "sql": "select id, b from t where a = 5",
+   "indexes": {},
+   "plan": [
+    {
+     "Plan": {
+      "Node Type": "Seq Scan",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "t",
+      "Alias": "t",
+      "Startup Cost": 0.0,
+      "Total Cost": 944.0,
+      "Plan Rows": 1,
+      "Plan Width": 8,
+      "Filter": "(a = 5)"
+     }
+    }
+   ]
+  },
+  {
+   "name": "join_with_filter",
+   "sql": "select t.id from t join u on u.k = t.a where u.v = 1",
+   "indexes": {
+    "px_1": {
+     "method": "btree",
+     "table": "t",
+     "columns": [
+      "a"
+     ],
+     "include": [],
+     "where": null
+    }
+   },
+   "plan": [
+    {
+     "Plan": {
+      "Node Type": "Hash Join",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Join Type": "Inner",
+      "Startup Cost": 958.52,
+      "Total Cost": 2015.05,
+      "Plan Rows": 5002,
+      "Plan Width": 4,
+      "Inner Unique": false,
+      "Hash Cond": "(t.a = u.k)",
+      "Plans": [
+       {
+        "Node Type": "Seq Scan",
+        "Parent Relationship": "Outer",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Relation Name": "t",
+        "Alias": "t",
+        "Startup Cost": 0.0,
+        "Total Cost": 819.0,
+        "Plan Rows": 50000,
+        "Plan Width": 8
+       },
+       {
+        "Node Type": "Hash",
+        "Parent Relationship": "Inner",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 896.0,
+        "Total Cost": 896.0,
+        "Plan Rows": 5002,
+        "Plan Width": 4,
+        "Plans": [
+         {
+          "Node Type": "Seq Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Relation Name": "u",
+          "Alias": "u",
+          "Startup Cost": 0.0,
+          "Total Cost": 896.0,
+          "Plan Rows": 5002,
+          "Plan Width": 4,
+          "Filter": "(v = 1)"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "expect": {
+  "same_shape": [
+   [
+    "point_lookup_const_5",
+    "point_lookup_const_777"
+   ]
+  ],
+  "different_shape": [
+   [
+    "point_lookup_const_5",
+    "point_lookup_covering_index",
+    "point_lookup_no_index",
+    "join_with_filter"
+   ]
+  ]
+ }
+}

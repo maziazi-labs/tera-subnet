@@ -1,0 +1,13 @@
+[package]
+name = "tera-spec-tests"
+description = "Test-only crate: protected spec tests, fakes, and the pending-test macro."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+readme = "README.md"
+
+[lints]
+workspace = true

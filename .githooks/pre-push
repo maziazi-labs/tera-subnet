@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Mechanism M4 of Dokumentasi.md section 12.2: no push while the local loop is red.
+# Installed by `make hooks` (git config core.hooksPath .githooks).
+set -euo pipefail
+
+exec make verify

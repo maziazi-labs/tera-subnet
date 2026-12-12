@@ -1,0 +1,355 @@
+{
+ "_meta": {
+  "frozen_from": "tooling/prototypes/fixtures/make_btauth_vectors.py with bittensor==11.3.11 on 2026-12-12",
+  "meaning": "Each vector is verified with the frozen clock `verify.now_ns` against the receiver `verify.self_hotkey`, using a fresh nonce store, with `trusted_sender` registered as sr25519. `expect` lists one outcome per attempt (`repeat` attempts). Outcome names are the exception classes of bt.http_auth.",
+  "signatures": "sr25519 signatures are randomized; each vector holds one valid signature. Tests verify; they do not re-sign.",
+  "keys": "The mnemonics are public test vectors. They are listed so tests can rebuild the hotkeys; never use them on a real network."
+ },
+ "schema_version": 1,
+ "protocol": "btauth/1",
+ "scheme": "sr25519",
+ "limits": {
+  "max_age_s": 10,
+  "allowed_skew_s": 2
+ },
+ "keys": {
+  "validator": {
+   "ss58": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+   "mnemonic": "bottom drive obey lake curtain smoke basket hold race lonely fit walk"
+  },
+  "miner": {
+   "ss58": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+   "mnemonic": "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  },
+  "other_miner": {
+   "ss58": "5EtaiguVmKZ9Vewv7HkS86hWTS8Lf4twTSADg29PH5rM5Wng",
+   "mnemonic": "letter advice cage absurd amount doctor acoustic avoid letter advice cage above"
+  },
+  "untrusted": {
+   "ss58": "5Hq3Cveh6yM1Do6ijhATJ8y9rzk6sSkuuuUwQF5k5ChLqodv",
+   "mnemonic": "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong"
+  }
+ },
+ "golden_payload": {
+  "scheme": "sr25519",
+  "method": "POST",
+  "path": "/generate?stream=false",
+  "body": "{\"prompt\": \"hello\"}",
+  "nonce_ns": 1752076800000000000,
+  "sender": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+  "receiver": "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
+  "payload_lines": [
+   "btauth/1",
+   "sr25519",
+   "POST",
+   "/generate?stream=false",
+   "341c57448e531310fbbe83f44cea2a5e838bd9e8a6b82b269f01d0dbbc23c3cc",
+   "1752076800000000000",
+   "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY",
+   "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty"
+  ],
+  "body_sha256": "341c57448e531310fbbe83f44cea2a5e838bd9e8a6b82b269f01d0dbbc23c3cc"
+ },
+ "vectors": [
+  {
+   "name": "valid",
+   "note": "signed 1 s before the frozen clock",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Signature": "0x6a03d910070571dfb9a9d36007b32bbf6ccb029b111d39c3c7092c9f205744105dc0270ffd54e4fb1cbddd61ba9b9a466b358f6df9e780e3a866af24e92f9a8c",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "ok"
+   ]
+  },
+  {
+   "name": "valid_at_age_limit",
+   "note": "exactly max_age (10 s) is accepted",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999990000000000",
+     "X-Bittensor-Signature": "0xf47b3d945bf21fd7fe5b7ea1fc4928bfa950b60e311a8a09624969a0d341d74e02897367cf37a0a12c76718d83ea35ada52827677ed21d99575be14facb8ab80",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "ok"
+   ]
+  },
+  {
+   "name": "stale",
+   "note": "11 s old, limit 10 s",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999989000000000",
+     "X-Bittensor-Signature": "0x70143d1c92f64a06a523cac584be868b884a83a251a4ebac230680271ff1154998952628126bfb3b9778416b1cab041e24b36d3799011cefe5cda989b79f9b84",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "StaleRequest"
+   ]
+  },
+  {
+   "name": "future_beyond_skew",
+   "note": "3 s in the future, limit 2 s",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1800000003000000000",
+     "X-Bittensor-Signature": "0x926e5b6bc56de79832251993d83de4555b4156d043d9ab15693bfd6fc1a8bb5ed6528a9f314f4150820a20355c5f59a4d6f3f44f11a3ad9585bdbf0172e8b98f",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "StaleRequest"
+   ]
+  },
+  {
+   "name": "wrong_receiver",
+   "note": "signed for the miner, verified by another miner",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Signature": "0xfc187c91ff380aeefa21473bc1b900559c6bedd06d4d0c8bd2ca9cff47fd5d14fa79d04a7001ea7a0ee6af307de5c57c71ecf0fc1f88c22030f6f4304be81187",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EtaiguVmKZ9Vewv7HkS86hWTS8Lf4twTSADg29PH5rM5Wng",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "WrongReceiver"
+   ]
+  },
+  {
+   "name": "replayed_nonce",
+   "note": "the same request twice with one nonce store",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Signature": "0xaea3d63139c398f983e4c949bd403650cb495a0102781f362b67df54e1a0f74055a84863d8c15013ac115d240accdc06af220c66aa0b9dad3cd8a227dd35fb80",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 2,
+   "expect": [
+    "ok",
+    "ReplayedRequest"
+   ]
+  },
+  {
+   "name": "tampered_body",
+   "note": "",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":8}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Signature": "0x1899a57ed5e9ec39f515175aa8c4564f5baa1b2ec1cd9c41602219f0a723b95fa4ad4ed6cb8a33f7c6a0a4107a74736b89450087a6de7e221014c1f6cfa23f81",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "BadSignature"
+   ]
+  },
+  {
+   "name": "wrong_path",
+   "note": "",
+   "request": {
+    "method": "POST",
+    "path": "/v1/other",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Signature": "0xbca162c68e68b3135da5b0eb478f39f9f0fbd75617a767e77ade2a94b67c6b621d6171f42b4110bf3780182fae7287f2573af3c215f6a398cafe52c869377e83",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "BadSignature"
+   ]
+  },
+  {
+   "name": "untrusted_sender",
+   "note": "a valid signature from a hotkey with no trusted scheme",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5Hq3Cveh6yM1Do6ijhATJ8y9rzk6sSkuuuUwQF5k5ChLqodv",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Signature": "0xb2fe39d4fb94f15b480379d28892ec9d04253005d9b057da768db1dcd8b3f016299ba7408d9098bf90385cd0f158cfa5be3f7ed2fb8fd7f879bc1672ed5c7c82",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "BadSignature"
+   ]
+  },
+  {
+   "name": "missing_signature_header",
+   "note": "",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "MalformedAuth"
+   ]
+  },
+  {
+   "name": "unsupported_version",
+   "note": "",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Hotkey": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Signature": "0xc4fc2f93abf9db2be970adc6719ffc19b7d267e3041ad2705b2a9ab5dddde6055634bd9c97dcdd317352cda2cf0fe3731710a384d8ea536e9caaf0b5db6c028b",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+     "X-Bittensor-Version": "btauth/9"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "MalformedAuth"
+   ]
+  },
+  {
+   "name": "header_case_insensitive",
+   "note": "",
+   "request": {
+    "method": "POST",
+    "path": "/v1/optimize",
+    "body": "{\"schema_version\":1,\"task_id\":\"tpch_q18_large_volume\",\"round_id\":7}",
+    "headers": {
+     "X-Bittensor-Version": "1",
+     "X-BITTENSOR-HOTKEY": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV",
+     "X-Bittensor-Nonce": "1799999999000000000",
+     "X-Bittensor-Signature": "0x8257150c069c8fb8615917af27d93975c47f61ebd8b8bedbf45ad6ec1ddf6c2b0089c4200ae0a16e2b06fbbce80c8cfd2583e50b168e2475144bd3051b04158b",
+     "X-Bittensor-Receiver": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+    }
+   },
+   "verify": {
+    "self_hotkey": "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe",
+    "now_ns": 1800000000000000000,
+    "trusted_sender": "5DfhGyQdFobKM8NsWvEeAKk5EQQgYe9AydgJ7rMB6E1EqRzV"
+   },
+   "repeat": 1,
+   "expect": [
+    "ok"
+   ]
+  }
+ ]
+}
