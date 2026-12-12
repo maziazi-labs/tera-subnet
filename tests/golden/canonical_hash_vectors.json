@@ -1,0 +1,78 @@
+{
+ "_meta": {
+  "frozen_from": "tooling/prototypes/sql/test_anon.py",
+  "meaning": "Each equal group must produce one canonical hash. Each must_differ list holds SQL whose hashes must all differ from each other. known_limits pairs are outside the recipe and must hash differently (the plan-shape hash covers them). pg_query fingerprint() is NOT usable as this hash: it ignores constants, so '>5' and '>6' would collide, and by default it substitutes table aliases for relation names."
+ },
+ "equal_groups": [
+  {
+   "name": "alias, CTE name, case, whitespace, comment, predicate order",
+   "sql": [
+    "WITH x AS (SELECT a.id, a.v FROM t a WHERE a.v > 5 AND a.id = 3) SELECT x.id FROM x JOIN u b ON b.id = x.id WHERE b.k = 'z' AND x.v < 9",
+    "with Y as (select q.id, q.v from t q where 3 = q.id and q.v > 5) select Y.id from Y join u z on Y.id = z.id where Y.v < 9 and z.k = 'z' -- c",
+    "WITH   cte AS (SELECT p.id,p.v FROM t AS p WHERE p.v>5 AND p.id=3)\nSELECT cte.id FROM cte JOIN u AS w ON w.id=cte.id WHERE w.k='z' AND cte.v<9"
+   ]
+  },
+  {
+   "name": "operand order of = and AND",
+   "sql": [
+    "SELECT a FROM t WHERE x = 1 AND y = 2",
+    "SELECT a FROM t WHERE 2 = y AND 1 = x"
+   ]
+  },
+  {
+   "name": "equality sides in a join condition",
+   "sql": [
+    "SELECT 1 FROM t JOIN u ON t.k = u.k",
+    "SELECT 1 FROM t JOIN u ON u.k = t.k"
+   ]
+  },
+  {
+   "name": "keyword case and comments",
+   "sql": [
+    "SELECT a FROM t WHERE b > 1 -- c",
+    "select a from t where b > 1"
+   ]
+  }
+ ],
+ "must_differ": [
+  {
+   "name": "constant, join kind, comparison operator",
+   "sql": [
+    "WITH x AS (SELECT a.id, a.v FROM t a WHERE a.v > 5 AND a.id = 3) SELECT x.id FROM x JOIN u b ON b.id = x.id WHERE b.k = 'z' AND x.v < 9",
+    "WITH x AS (SELECT a.id, a.v FROM t a WHERE a.v > 6 AND a.id = 3) SELECT x.id FROM x JOIN u b ON b.id = x.id WHERE b.k = 'z' AND x.v < 9",
+    "WITH x AS (SELECT a.id, a.v FROM t a WHERE a.v > 5 AND a.id = 3) SELECT x.id FROM x LEFT JOIN u b ON b.id = x.id WHERE b.k = 'z' AND x.v < 9",
+    "WITH x AS (SELECT a.id, a.v FROM t a WHERE a.v > 5 AND a.id = 3) SELECT x.id FROM x JOIN u b ON b.id = x.id WHERE b.k = 'z' AND x.v <= 9"
+   ]
+  },
+  {
+   "name": "column order in the select list",
+   "sql": [
+    "SELECT a, b FROM t",
+    "SELECT b, a FROM t"
+   ]
+  }
+ ],
+ "known_limits": [
+  {
+   "name": "a<b vs b>a",
+   "sql": [
+    "SELECT 1 FROM t WHERE a < b",
+    "SELECT 1 FROM t WHERE b > a"
+   ]
+  },
+  {
+   "name": "table order in FROM",
+   "sql": [
+    "SELECT 1 FROM t, u WHERE t.k = u.k",
+    "SELECT 1 FROM u, t WHERE t.k = u.k"
+   ]
+  },
+  {
+   "name": "subquery vs CTE",
+   "sql": [
+    "SELECT 1 FROM (SELECT a FROM t) s",
+    "WITH s AS (SELECT a FROM t) SELECT 1 FROM s"
+   ]
+  }
+ ]
+}

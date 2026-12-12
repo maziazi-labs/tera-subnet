@@ -1,0 +1,17 @@
+[package]
+name = "tera-validator"
+description = "Validator binary: round runner, evaluator, miner client, store, and weight setter."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+readme = "README.md"
+
+[[bin]]
+name = "tera-validator"
+path = "src/main.rs"
+
+[lints]
+workspace = true

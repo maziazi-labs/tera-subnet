@@ -1,0 +1,13 @@
+[package]
+name = "tera-tasks"
+description = "Task specs, deterministic parameter sampling, and the per-architecture lock files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+readme = "README.md"
+
+[lints]
+workspace = true

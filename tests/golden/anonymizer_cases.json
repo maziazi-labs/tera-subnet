@@ -1,0 +1,73 @@
+{
+ "_meta": {
+  "frozen_from": "tooling/prototypes/sql/test_anon.py",
+  "note": "After anonymize(): none of must_not_contain may appear (case-insensitive) in the query, DDL, or stats. After deanonymize(): the canonical hash equals that of the input. Literals become $n, including cast operands and JSON operator keys (D9)."
+ },
+ "cases": [
+  {
+   "name": "tpch q09",
+   "sql": "SELECT nation, o_year, SUM(amount) AS sum_profit\nFROM (SELECT n_name AS nation, EXTRACT(YEAR FROM o_orderdate) AS o_year,\n             l_extendedprice * (1 - l_discount) - ps_supplycost * l_quantity AS amount\n      FROM part, supplier, lineitem, partsupp, orders, nation\n      WHERE s_suppkey = l_suppkey AND ps_suppkey = l_suppkey AND ps_partkey = l_partkey\n        AND p_partkey = l_partkey AND o_orderkey = l_orderkey AND s_nationkey = n_nationkey\n        AND p_name LIKE $1) AS profit\nGROUP BY nation, o_year ORDER BY nation, o_year DESC",
+   "must_not_contain": [
+    "lineitem",
+    "orders",
+    "nation",
+    "supplier",
+    "partsupp",
+    "p_name",
+    "l_quantity"
+   ]
+  },
+  {
+   "name": "tpch q18",
+   "sql": "SELECT c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice, SUM(l_quantity) AS sum_qty\nFROM customer, orders, lineitem\nWHERE o_orderkey IN (SELECT l_orderkey FROM lineitem GROUP BY l_orderkey HAVING SUM(l_quantity) > $1)\n  AND o_orderdate >= $2 AND c_custkey = o_custkey AND o_orderkey = l_orderkey\nGROUP BY c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice\nORDER BY o_totalprice DESC, o_orderdate, o_orderkey LIMIT 100",
+   "must_not_contain": [
+    "lineitem",
+    "orders",
+    "customer",
+    "c_name",
+    "l_quantity",
+    "o_totalprice"
+   ]
+  },
+  {
+   "name": "cte, quoted name, jsonb, filter, window, comments",
+   "sql": "/* rahasia: tabel billing */ WITH Recent AS (SELECT u.id, u.\"UserName\", u.payload->>'email' AS em FROM public.users u -- komentar\n  WHERE u.payload @> '{\"vip\": true}'::jsonb AND u.name ILIKE 'Acme%')\nSELECT r.id, r.em AS contact, count(*) FILTER (WHERE o.total > 100) AS big, row_number() OVER (PARTITION BY r.id ORDER BY o.created_at) rn\nFROM Recent r JOIN public.orders o ON o.user_id = r.id GROUP BY r.id, contact ORDER BY contact, 1 DESC",
+   "must_not_contain": [
+    "billing",
+    "rahasia",
+    "UserName",
+    "users",
+    "orders",
+    "email",
+    "vip",
+    "Acme",
+    "komentar"
+   ]
+  },
+  {
+   "name": "json operator keys are parameters",
+   "sql": "SELECT payload->>'email', payload->'profile'->>'ssn' FROM accounts WHERE payload ? 'beta'",
+   "must_not_contain": [
+    "email",
+    "ssn",
+    "profile",
+    "beta",
+    "payload",
+    "accounts"
+   ]
+  },
+  {
+   "name": "typed literals keep their cast",
+   "sql": "SELECT 1 FROM events WHERE d >= DATE '2020-01-01' AND p = '{\"vip\":true}'::jsonb",
+   "must_not_contain": [
+    "2020-01-01",
+    "vip",
+    "events"
+   ],
+   "must_contain": [
+    "::date",
+    "::jsonb"
+   ]
+  }
+ ]
+}

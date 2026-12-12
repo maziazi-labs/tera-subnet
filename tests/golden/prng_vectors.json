@@ -1,0 +1,513 @@
+{
+  "schema_version": 1,
+  "algorithm": "seed32 = BLAKE2b-256(tag || seed32raw || task_id utf8 || set_index u32 big-endian); SplitMix64 state = first 8 bytes of seed32 (big-endian); below(n) = rejection sampling on x < 2^64 - (2^64 mod n), result x mod n; every call consumes at least one draw",
+  "seeds": {
+    "A": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "B": "b39c4921cb4b128206bae0b9ee5fc1e78f5e1031d1efeba80ad3577d6e9f9347"
+  },
+  "splitmix64_raw": [
+    {
+      "state": "0x0000000000000000",
+      "outputs": [
+        "0xe220a8397b1dcdaf",
+        "0x6e789e6aa1b965f4",
+        "0x06c45d188009454f",
+        "0xf88bb8a8724c81ec"
+      ]
+    },
+    {
+      "state": "0x123456789abcdef0",
+      "outputs": [
+        "0x161922c645ce50e8",
+        "0xad760cafa1697b60",
+        "0x3501ff44902ca50d",
+        "0x417cb9a826d831df"
+      ]
+    },
+    {
+      "state": "0xffffffffffffffff",
+      "outputs": [
+        "0xe4d971771b652c20",
+        "0xe99ff867dbf682c9",
+        "0x382ff84cb27281e9",
+        "0x6d1db36ccba982d2"
+      ]
+    }
+  ],
+  "seed32": [
+    {
+      "tag": "pgfin/public/v1",
+      "seed": "A",
+      "task_id": "tpch_q18_large_volume",
+      "set_index": 0,
+      "seed32": "6b020f600c57c1603f1c75f1ed896505fdafb29ab4e685906ddf6200b9d83cab",
+      "initial_state": "0x6b020f600c57c160"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "tpch_q18_large_volume",
+      "set_index": 0,
+      "seed32": "8d00c9cb35c8e60c2c46b0f71f3a03217b0d9009e86e6415a11034b5281ee373",
+      "initial_state": "0x8d00c9cb35c8e60c"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "tpch_q18_large_volume",
+      "set_index": 1,
+      "seed32": "ea513390b0a62ee71a81d713dce3bd1c39295d73cca26ea812e50b5d594fae2a",
+      "initial_state": "0xea513390b0a62ee7"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "B",
+      "task_id": "oss_django_orm_pagination",
+      "set_index": 3,
+      "seed32": "48ff446627164f1033b42f8fe904aa0cd01787ef79cabd9a956f83e84ad5feea",
+      "initial_state": "0x48ff446627164f10"
+    }
+  ],
+  "below": [
+    {
+      "n": 1,
+      "raw_sequence": [
+        "0xffffffffffffffff"
+      ],
+      "expected": 0,
+      "draws_consumed": 1
+    },
+    {
+      "n": 7,
+      "raw_sequence": [
+        "0x000000000000000d"
+      ],
+      "expected": 6,
+      "draws_consumed": 1
+    },
+    {
+      "n": 4294967296,
+      "raw_sequence": [
+        "0xffffffffffffffff"
+      ],
+      "expected": 4294967295,
+      "draws_consumed": 1
+    },
+    {
+      "n": 4294967295,
+      "raw_sequence": [
+        "0xfffffffffffffffa"
+      ],
+      "expected": 4294967290,
+      "draws_consumed": 1
+    },
+    {
+      "n": 3000000000,
+      "raw_sequence": [
+        "0xffffffffffffffff",
+        "0xffffffffd5b51a00",
+        "0x0000000000003039"
+      ],
+      "expected": 12345,
+      "draws_consumed": 3
+    }
+  ],
+  "tasks": {
+    "tpch_q18_large_volume": [
+      {
+        "name": "qty",
+        "kind": "int_range",
+        "spec": {
+          "min": 250,
+          "max": 300
+        }
+      },
+      {
+        "name": "order_date",
+        "kind": "date_range",
+        "spec": {
+          "start": "1992-01-01",
+          "end": "1994-12-31"
+        }
+      }
+    ],
+    "oss_django_orm_pagination": [
+      {
+        "name": "tenant",
+        "kind": "choice",
+        "spec": {
+          "values": [
+            101,
+            205,
+            317,
+            422,
+            538,
+            649,
+            760,
+            871
+          ]
+        }
+      },
+      {
+        "name": "offset",
+        "kind": "int_range",
+        "spec": {
+          "min": 0,
+          "max": 20000,
+          "step": 50
+        }
+      }
+    ],
+    "vector_all_kinds": [
+      {
+        "name": "country",
+        "kind": "choice",
+        "spec": {
+          "values": [
+            "us",
+            "de",
+            "fr",
+            "jp",
+            "id"
+          ]
+        }
+      },
+      {
+        "name": "n",
+        "kind": "int_range",
+        "spec": {
+          "min": 0,
+          "max": 4294967294
+        }
+      },
+      {
+        "name": "day",
+        "kind": "date_range",
+        "spec": {
+          "start": "2026-01-01",
+          "end": "2026-12-31"
+        }
+      },
+      {
+        "name": "win",
+        "kind": "date_window",
+        "spec": {
+          "start_min": "2026-01-01",
+          "start_max": "2026-11-30",
+          "span_min": 7,
+          "span_max": 60
+        }
+      },
+      {
+        "name": "pat",
+        "kind": "text_template",
+        "spec": {
+          "template": "%{0}-{1}%",
+          "slots": [
+            [
+              "red",
+              "green",
+              "blue"
+            ],
+            [
+              "a",
+              "b",
+              "c",
+              "d"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "sets": [
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/public/v1",
+      "seed": "B",
+      "set_index": 0,
+      "values": {
+        "qty": 276,
+        "order_date": "1992-01-25"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/public/v1",
+      "seed": "B",
+      "set_index": 1,
+      "values": {
+        "qty": 294,
+        "order_date": "1993-04-29"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 0,
+      "values": {
+        "qty": 263,
+        "order_date": "1994-01-30"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 1,
+      "values": {
+        "qty": 291,
+        "order_date": "1992-08-23"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 2,
+      "values": {
+        "qty": 265,
+        "order_date": "1993-12-15"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 3,
+      "values": {
+        "qty": 261,
+        "order_date": "1994-07-21"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "B",
+      "set_index": 0,
+      "values": {
+        "qty": 283,
+        "order_date": "1993-02-16"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "B",
+      "set_index": 1,
+      "values": {
+        "qty": 267,
+        "order_date": "1994-08-07"
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/public/v1",
+      "seed": "B",
+      "set_index": 0,
+      "values": {
+        "tenant": 538,
+        "offset": 5900
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/public/v1",
+      "seed": "B",
+      "set_index": 1,
+      "values": {
+        "tenant": 317,
+        "offset": 14550
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 0,
+      "values": {
+        "tenant": 422,
+        "offset": 17600
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 1,
+      "values": {
+        "tenant": 205,
+        "offset": 19200
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 2,
+      "values": {
+        "tenant": 101,
+        "offset": 18200
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 3,
+      "values": {
+        "tenant": 649,
+        "offset": 9400
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "B",
+      "set_index": 0,
+      "values": {
+        "tenant": 538,
+        "offset": 15750
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "B",
+      "set_index": 1,
+      "values": {
+        "tenant": 101,
+        "offset": 3350
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/public/v1",
+      "seed": "B",
+      "set_index": 0,
+      "values": {
+        "country": "jp",
+        "n": 204833938,
+        "day": "2026-07-18",
+        "win": [
+          "2026-09-28",
+          "2026-10-08"
+        ],
+        "pat": "%red-b%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/public/v1",
+      "seed": "B",
+      "set_index": 1,
+      "values": {
+        "country": "de",
+        "n": 2548036238,
+        "day": "2026-11-27",
+        "win": [
+          "2026-07-27",
+          "2026-08-23"
+        ],
+        "pat": "%blue-d%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 0,
+      "values": {
+        "country": "fr",
+        "n": 577426947,
+        "day": "2026-12-11",
+        "win": [
+          "2026-03-21",
+          "2026-05-01"
+        ],
+        "pat": "%blue-b%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 1,
+      "values": {
+        "country": "us",
+        "n": 1596508867,
+        "day": "2026-03-27",
+        "win": [
+          "2026-05-08",
+          "2026-05-18"
+        ],
+        "pat": "%blue-d%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 2,
+      "values": {
+        "country": "jp",
+        "n": 4088669442,
+        "day": "2026-08-30",
+        "win": [
+          "2026-08-20",
+          "2026-09-25"
+        ],
+        "pat": "%red-c%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 3,
+      "values": {
+        "country": "fr",
+        "n": 2616147679,
+        "day": "2026-04-08",
+        "win": [
+          "2026-11-22",
+          "2026-12-18"
+        ],
+        "pat": "%red-a%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "B",
+      "set_index": 0,
+      "values": {
+        "country": "us",
+        "n": 4075231049,
+        "day": "2026-06-13",
+        "win": [
+          "2026-03-16",
+          "2026-04-15"
+        ],
+        "pat": "%blue-c%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "B",
+      "set_index": 1,
+      "values": {
+        "country": "jp",
+        "n": 1719077371,
+        "day": "2026-02-26",
+        "win": [
+          "2026-02-22",
+          "2026-04-05"
+        ],
+        "pat": "%green-a%"
+      }
+    }
+  ]
+}

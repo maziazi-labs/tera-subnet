@@ -1,0 +1,16 @@
+# Every path has the repository owner as reviewer. The explicit lines mark the protected paths of
+# CONTRIBUTING.md: a change there needs the owner and the trailer "Protected-Change: <reason>".
+*                                   @maziazi
+/crates/tera-spec-tests/            @maziazi
+/tests/golden/                      @maziazi
+/tests/protected.manifest           @maziazi
+/xtask/src/protect.rs               @maziazi
+/.github/                           @maziazi
+/release-please-config.json         @maziazi
+/.release-please-manifest.json      @maziazi
+/release-gates.toml                 @maziazi
+/Makefile                           @maziazi
+/rust-toolchain.toml                @maziazi
+/deny.toml                          @maziazi
+/clippy.toml                        @maziazi
+/rustfmt.toml                       @maziazi

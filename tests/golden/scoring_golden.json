@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "scoring_version": 1,
+  "tolerance": 1e-06,
+  "cases": [
+    {
+      "name": "A honest",
+      "r0": 1000000,
+      "r": 250000,
+      "c0": 2000000.0,
+      "c": 1200000.0,
+      "index_ratio": 0.1,
+      "l_over_l0": 2,
+      "x": 1.0,
+      "p": 1.0,
+      "i_ungated": 0.6625,
+      "i_with_hard_cap": 0.6625
+    },
+    {
+      "name": "B heavy index + bloat",
+      "r0": 1000000,
+      "r": 250000,
+      "c0": 2000000.0,
+      "c": 1200000.0,
+      "index_ratio": 0.6,
+      "l_over_l0": 5,
+      "x": 0.839457,
+      "p": 0.606531,
+      "i_ungated": 0.337316,
+      "i_with_hard_cap": 0.337316
+    },
+    {
+      "name": "C spammer",
+      "r0": 1000000,
+      "r": 100000,
+      "c0": 2000000.0,
+      "c": 1000000.0,
+      "index_ratio": 2.0,
+      "l_over_l0": 2,
+      "x": 0.416862,
+      "p": 1.0,
+      "i_ungated": 0.33349,
+      "i_with_hard_cap": 0.0
+    },
+    {
+      "name": "D compact honest",
+      "r0": 1000000,
+      "r": 400000,
+      "c0": 2000000.0,
+      "c": 1600000.0,
+      "index_ratio": 0.1,
+      "l_over_l0": 2,
+      "x": 1.0,
+      "p": 1.0,
+      "i_ungated": 0.5,
+      "i_with_hard_cap": 0.5
+    },
+    {
+      "name": "E no gain",
+      "r0": 1000000,
+      "r": 1200000,
+      "c0": 2000000.0,
+      "c": 2200000.0,
+      "index_ratio": 0.1,
+      "l_over_l0": 2,
+      "x": 1.0,
+      "p": 1.0,
+      "i_ungated": 0.0,
+      "i_with_hard_cap": 0.0
+    },
+    {
+      "name": "F honest 40% R cut, no cost cut",
+      "r0": 1000000,
+      "r": 600000,
+      "c0": 2000000.0,
+      "c": 2000000.0,
+      "index_ratio": 0.1,
+      "l_over_l0": 2,
+      "x": 1.0,
+      "p": 1.0,
+      "i_ungated": 0.3,
+      "i_with_hard_cap": 0.3
+    },
+    {
+      "name": "G capped spammer",
+      "r0": 1000000,
+      "r": 100000,
+      "c0": 2000000.0,
+      "c": 1000000.0,
+      "index_ratio": 1.0,
+      "l_over_l0": 2,
+      "x": 0.687289,
+      "p": 1.0,
+      "i_ungated": 0.549831,
+      "i_with_hard_cap": 0.549831
+    }
+  ],
+  "x_values": {
+    "0.25": 1.0,
+    "0.5": 0.882497,
+    "1.0": 0.687289,
+    "2.0": 0.416862,
+    "4.0": 0.153355
+  },
+  "p_values": {
+    "3": 1.0,
+    "4": 0.778801,
+    "6": 0.472367,
+    "10": 0.173774
+  },
+  "index_ratio_cases": [
+    {
+      "index_ratio": 0.0,
+      "reason": null
+    },
+    {
+      "index_ratio": 1.0,
+      "reason": null
+    },
+    {
+      "index_ratio": 1.0000001,
+      "reason": "INDEX_SIZE_HARD_CAP"
+    },
+    {
+      "index_ratio": 2.0,
+      "reason": "INDEX_SIZE_HARD_CAP"
+    }
+  ],
+  "dedup": {
+    "d_factor": {
+      "1": 1.0,
+      "2": 0.05,
+      "3": 0.033333,
+      "10": 0.01
+    },
+    "sybil_total_D": {
+      "3": 1.083333,
+      "10": 1.192897
+    },
+    "stability_tol": 0.005,
+    "cluster_order_by_i": {
+      "entries": [
+        {
+          "id": "h1",
+          "I": 0.4
+        },
+        {
+          "id": "h2",
+          "I": 0.6
+        },
+        {
+          "id": "h3",
+          "I": 0.2
+        }
+      ],
+      "order": [
+        "h2",
+        "h1",
+        "h3"
+      ],
+      "D": [
+        1.0,
+        0.05,
+        0.033333
+      ],
+      "E": [
+        0.6,
+        0.02,
+        0.006667
+      ]
+    },
+    "tie_band": {
+      "result_seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "digest_bytes": 16,
+      "entries": [
+        {
+          "id": "h_a",
+          "I": 0.6,
+          "hotkey_pubkey_hex": "0101010101010101010101010101010101010101010101010101010101010101"
+        },
+        {
+          "id": "h_b",
+          "I": 0.5985,
+          "hotkey_pubkey_hex": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+        },
+        {
+          "id": "h_c",
+          "I": 0.5955,
+          "hotkey_pubkey_hex": "7777777777777777777777777777777777777777777777777777777777777777"
+        }
+      ],
+      "band_rule": "group start = highest remaining I; members have I >= start*(1-stability_tol); group ordered by ascending blake2b-128(result_seed || pubkey32) as big-endian integer",
+      "digests": {
+        "h_b": "02555626db1dbe98a86d14bf0ee34a61",
+        "h_a": "0558b3d1974da2a5c473b2442bf04689",
+        "h_c": "78c45e358e512efc35caa4ae6c2f5d87"
+      },
+      "order": [
+        "h_b",
+        "h_a",
+        "h_c"
+      ],
+      "D": [
+        1.0,
+        0.05,
+        0.033333
+      ],
+      "E": [
+        0.5985,
+        0.03,
+        0.01985
+      ]
+    },
+    "identical_n3_I_0.6": [
+      0.6,
+      0.03,
+      0.02
+    ]
+  },
+  "top_k": {
+    "formula": "max(1, (15*n + 99) / 100) with integer arithmetic",
+    "n_to_k": {
+      "1": 1,
+      "2": 1,
+      "7": 2,
+      "8": 2,
+      "10": 2,
+      "14": 3,
+      "20": 3,
+      "21": 4,
+      "56": 9,
+      "100": 15
+    }
+  },
+  "weights": {
+    "n_ranked": 20,
+    "k": 3,
+    "theta": 0.05,
+    "gamma": 2.0,
+    "I": [
+      0.66,
+      0.34,
+      0.1,
+      0.04
+    ],
+    "D": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "s": [
+      0.66,
+      0.34,
+      0.1,
+      0.0
+    ],
+    "kept": [
+      0,
+      1,
+      2
+    ],
+    "w": [
+      0.776194,
+      0.205987,
+      0.017819
+    ],
+    "sybil_round": {
+      "n_ranked": 14,
+      "k": 3,
+      "I": [
+        0.6,
+        0.6,
+        0.6,
+        0.6,
+        0.6,
+        0.6,
+        0.6,
+        0.6,
+        0.6,
+        0.6,
+        0.5,
+        0.4,
+        0.3,
+        0.2
+      ],
+      "D": [
+        1.0,
+        0.05,
+        0.033333,
+        0.025,
+        0.02,
+        0.016667,
+        0.014286,
+        0.0125,
+        0.011111,
+        0.01,
+        1,
+        1,
+        1,
+        1
+      ],
+      "kept": [
+        0,
+        10,
+        11
+      ],
+      "w": {
+        "0": 0.467532,
+        "10": 0.324675,
+        "11": 0.207792
+      }
+    }
+  },
+  "ema": {
+    "eta": 0.2,
+    "floor": 0.001,
+    "max_entries": 64,
+    "rounds": [
+      {
+        "round": 1,
+        "evaluated": [
+          "A",
+          "B",
+          "C",
+          "Z"
+        ],
+        "w": {
+          "A": 0.776194,
+          "B": 0.205987,
+          "C": 0.017819
+        },
+        "ema": {
+          "A": 0.155239,
+          "B": 0.041197,
+          "C": 0.003564,
+          "Z": 0.0
+        }
+      },
+      {
+        "round": 2,
+        "evaluated": [
+          "A",
+          "B",
+          "C",
+          "Z"
+        ],
+        "w": {
+          "A": 0.776194,
+          "B": 0.205987,
+          "C": 0.017819
+        },
+        "ema": {
+          "A": 0.27943,
+          "B": 0.074155,
+          "C": 0.006415,
+          "Z": 0.0
+        }
+      },
+      {
+        "round": 3,
+        "evaluated": [
+          "A",
+          "B"
+        ],
+        "w": {
+          "A": 1.0
+        },
+        "ema": {
+          "A": 0.423544,
+          "B": 0.059324,
+          "C": 0.006415,
+          "Z": 0.0
+        },
+        "note": "C and Z were not evaluated: EMA unchanged; B was evaluated with w=0: it decays"
+      }
+    ],
+    "submitted_vector_after_round_3": {
+      "A": 0.865642,
+      "B": 0.121247,
+      "C": 0.013111
+    }
+  },
+  "evaluation_slots": {
+    "round_blocks": 120,
+    "collect_blocks": 50,
+    "result_seed_offset_blocks": 3,
+    "submit_margin_blocks": 10,
+    "window_blocks": 57,
+    "window_seconds": 684,
+    "candidate_budget_s": 60,
+    "max_concurrent_sandboxes": 2,
+    "slots": 22,
+    "anchor_slots": 2,
+    "usable": 20,
+    "max_eval_per_round": 16,
+    "reserve": 4
+  }
+}

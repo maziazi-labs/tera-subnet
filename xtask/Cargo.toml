@@ -1,0 +1,13 @@
+[package]
+name = "xtask"
+description = "Repository automation: no-manual-version, language-boundary, release-check, and stubs for later checks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+readme = "README.md"
+
+[lints]
+workspace = true

@@ -1,0 +1,242 @@
+name: pipeline
+
+# One workflow, one required check (`ci gate`). No workflow-level `paths-ignore`: a required check
+# that is skipped by path filtering stays pending forever (docs/FINDINGS.md). The `changes` job
+# computes the filters and the other jobs use job-level `if`.
+#
+# Jobs that later commits add (Dokumentasi.md section 12.5), each with the xtask check or the
+# artifact it needs:
+#   protected, scoring-version, schema, docs-guard   CM-02 and CM-08, CM-09, CM-03, CM-24
+#   integration                                      CM-15 (label `integration`)
+#   release-assets, images, sandbox-images           CM-22
+#   web-deploy                                       CM-25 (needs the Cloudflare secrets)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The org reusable workflow maziazi-labs/ci-templates/.github/workflows/secret-scan.yml is
+  # rejected by GitHub validation when it is called (docs/FINDINGS.md, 2026-12-12), so the org
+  # composite action runs here after a normal checkout.
+  secrets:
+    name: secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: maziazi-labs/ci-templates/.github/actions/secret-scan@v1.5.0
+        with:
+          version: "8.30.1"
+
+  # The org template maziazi-labs/ci-templates/.github/workflows/pr-title.yml is rejected by
+  # GitHub validation when it is called (docs/FINDINGS.md, 2026-12-12), so the same check with the
+  # same action and rules runs here. Restore the `uses:` call when the template is fixed.
+  title:
+    name: title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            docs
+            test
+            ci
+            build
+            chore
+            revert
+          requireScope: false
+          subjectPattern: '^(?![A-Z])(?!.*\(#\d+\)).+$'
+          subjectPatternError: |
+            The subject "{subject}" must start with a lowercase letter and must not contain an
+            issue/PR number such as (#12). Put "Closes #12" in the PR body instead; GitHub appends
+            the PR number itself on squash merge and a second one breaks release-please parsing.
+
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.lanes.outputs.rust }}
+      sidecar: ${{ steps.lanes.outputs.sidecar }}
+      web: ${{ steps.lanes.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            rust:
+              - 'crates/**'
+              - 'xtask/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - 'clippy.toml'
+              - 'rustfmt.toml'
+              - 'deny.toml'
+              - 'Makefile'
+            sidecar:
+              - 'sidecar/**'
+            web:
+              - 'web/**'
+              - 'docs/**'
+              - 'benchmarks/*.json'
+      # A lane runs only when it has something to build: sidecar/ and web/ are placeholders
+      # until CM-04 and CM-25 add their manifests.
+      - name: Lanes that have a manifest
+        id: lanes
+        env:
+          RUST: ${{ steps.filter.outputs.rust }}
+          SIDECAR: ${{ steps.filter.outputs.sidecar }}
+          WEB: ${{ steps.filter.outputs.web }}
+        run: |
+          set -euo pipefail
+          {
+            echo "rust=${RUST}"
+            if [ "${SIDECAR}" = "true" ] && [ -f sidecar/pyproject.toml ]; then echo "sidecar=true"; else echo "sidecar=false"; fi
+            if [ "${WEB}" = "true" ] && [ -f web/package.json ]; then echo "web=true"; else echo "web=false"; fi
+          } >> "$GITHUB_OUTPUT"
+
+  rust:
+    name: rust
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Toolchain
+        run: |
+          rustup show active-toolchain
+          cargo --version
+          rustc --version
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest,cargo-deny
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo deny check
+      - run: cargo nextest run --workspace
+
+  ops:
+    name: ops
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask language-boundary
+      - name: Every release gate parses
+        run: |
+          set -euo pipefail
+          for version in $(sed -n 's/^version = "\(.*\)"/\1/p' release-gates.toml); do
+            cargo xtask release-check --dry-run "$version"
+          done
+      - name: Versions belong to release-please
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: cargo xtask no-manual-version --base "$BASE_SHA"
+
+  sidecar:
+    name: sidecar
+    needs: changes
+    if: needs.changes.outputs.sidecar == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen --all-extras
+        working-directory: sidecar
+      - run: uv run ruff format --check .
+        working-directory: sidecar
+      - run: uv run ruff check .
+        working-directory: sidecar
+      - run: uv run radon cc src -n C
+        working-directory: sidecar
+      - run: uv run pytest -q
+        working-directory: sidecar
+
+  web:
+    name: web
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: web
+      - run: npm run check
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - name: Writing rules (em dash and banned phrases)
+        run: |
+          set -euo pipefail
+          if grep -rn $'\u2014' docs web; then
+            echo "::error::em dash in public text (CONTRIBUTING.md, Writing)"
+            exit 1
+          fi
+          if grep -rniE 'Finney Testnet|X-BT-|ratchet|sqlglot|FastAPI|proven equivalent|guaranteed' docs web; then
+            echo "::error::banned phrase in public text (CONTRIBUTING.md, Writing)"
+            exit 1
+          fi
+
+  ci-gate:
+    name: ci gate
+    if: always()
+    needs: [secrets, title, changes, rust, ops, sidecar, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: maziazi-labs/ci-templates/.github/actions/ci-gate@v1.5.0
+        with:
+          needs-json: ${{ toJSON(needs) }}
+
+  versioning:
+    name: versioning
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [ci-gate]
+    uses: maziazi-labs/ci-templates/.github/workflows/cd-versioning.yml@v1.5.0
+    with:
+      use-self-hosted: false
+      release-type: simple
+    secrets: inherit
+    permissions:
+      contents: write
+      pull-requests: write

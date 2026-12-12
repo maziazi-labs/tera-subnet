@@ -1,0 +1,39 @@
+# Release train of Dokumentasi.md section 12.7, as data for `cargo xtask release-check <version>`.
+# A row without a version and a gate is a parse error. A gate must never call release-check itself.
+# Dates are targets; a slip and its reason go to docs/FINDINGS.md.
+
+[[release]]
+version = "0.1.0"
+target = "2026-12-18"
+gate = "scripts/check_testnet.sh --skeleton"
+description = "signed validator to miner round trip through two sidecars, one set_weights accepted on the Bittensor testnet (test)"
+
+[[release]]
+version = "0.2.0"
+target = "2026-12-22"
+gate = "cargo nextest run -p tera-scoring -p tera-sql"
+description = "scoring and SQL guard green, the pending lines of CM-09 to CM-13 deleted"
+
+[[release]]
+version = "0.3.0"
+target = "2026-12-31"
+gate = "make verify-full"
+description = "Docker integration suite green, a local round with two miners ends with a round record"
+
+[[release]]
+version = "0.4.0"
+target = "2027-01-03"
+gate = "scripts/check_testnet.sh --soak"
+description = "ten rounds, three miners, revealed weights"
+
+[[release]]
+version = "1.0.0-rc.1"
+target = "2027-01-08"
+gate = "cargo xtask sync-docs --check"
+description = "README evidence table, portal deployed, release assets and GHCR images built"
+
+[[release]]
+version = "1.0.0"
+target = "2027-01-11"
+gate = "make verify-full"
+description = "every row above on the release commit, docs/FINDINGS.md current, no pending entry left for a Must item"

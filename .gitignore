@@ -1,0 +1,48 @@
+# Local agent and planning files. They live in the working copy and are never tracked (D22).
+# Rules for contributors are in CONTRIBUTING.md; work tracking is in GitHub issues and docs/EXECUTION.md.
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/TASKS.md
+/PLAN.md
+/SPEC.md
+/FRONTEND_SPEC.md
+/DESIGN.md
+/INTERVIEWS.md
+/*.plan.md
+/*.spec.md
+/.claude/
+/.cursor/
+/.agent/
+/.egm/
+/egm-review/
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Python (sidecar and prototypes)
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+/sidecar/dist/
+/sidecar/build/
+
+# Web
+node_modules/
+/web/dist/
+/web/.astro/
+/web/.wrangler/
+.wrangler/
+
+# Local runtime data and secrets
+.env
+.env.*
+!.env.example
+*.pem
+/run/
+/data/
+.DS_Store

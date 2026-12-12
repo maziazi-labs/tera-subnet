@@ -1,0 +1,13 @@
+[package]
+name = "tera-scoring"
+description = "Pure scoring engine: gate, penalties, dedup, ranking, EMA, and the weight vector."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+readme = "README.md"
+
+[lints]
+workspace = true

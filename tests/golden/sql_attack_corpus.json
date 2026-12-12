@@ -1,0 +1,614 @@
+{
+ "_meta": {
+  "frozen_from": "tooling/prototypes/sql/test_guard.py on 2026-12-12 (prototype case list; the five task queries replace the two prototype TPC-H queries)",
+  "note": "The prototype recorded only ACCEPT or REJECT. The `reason` values were assigned by the spec author to match Dokumentasi.md section 5.5; `stage: gate` cases belong to the maintainability gate, not the guard. Raw-DDL prototype cases that IndexSpec cannot express (CONCURRENTLY, tablespace, WITH options, multi-statement DDL, CREATE TABLE) are dropped because index requests are structured.",
+  "ownership": "Rust tests are the executable truth from now on. Edit this file only through the protected-change path."
+ },
+ "allowed_tables": [
+  "t",
+  "u",
+  "customer",
+  "orders",
+  "lineitem",
+  "part",
+  "supplier",
+  "partsupp",
+  "nation",
+  "title",
+  "name",
+  "keyword",
+  "company_name",
+  "cast_info",
+  "movie_keyword",
+  "movie_companies",
+  "audit_log_entries",
+  "app_txn"
+ ],
+ "allowed_functions": [
+  "count",
+  "sum",
+  "min",
+  "max",
+  "avg",
+  "coalesce",
+  "nullif",
+  "lower",
+  "upper",
+  "extract",
+  "date_trunc",
+  "round",
+  "abs",
+  "greatest",
+  "least",
+  "length",
+  "substring",
+  "row_number",
+  "rank",
+  "dense_rank"
+ ],
+ "query_cases": [
+  {
+   "name": "task:oss_django_orm_pagination",
+   "sql": "SELECT t.id, t.created_at, t.amount,\n       (SELECT count(*) FROM app_txn t2 WHERE t2.tenant_id = t.tenant_id AND t2.customer_id = t.customer_id AND t2.created_at <= t.created_at) AS customer_seq\nFROM app_txn t WHERE t.tenant_id = $1\nORDER BY t.created_at DESC, t.id DESC OFFSET $2 LIMIT 50",
+   "stage": "guard",
+   "expect": "accept",
+   "note": "task query of Appendix A; planned by PostgreSQL 16.16 on empty tables"
+  },
+  {
+   "name": "task:oss_supabase_audit_filter",
+   "sql": "SELECT (SELECT count(*) FROM audit_log_entries WHERE created_at::date >= $1 AND created_at::date < $2 AND payload->>'action' = 'login') AS logins,\n       (SELECT count(*) FROM audit_log_entries WHERE created_at::date >= $1 AND created_at::date < $2 AND payload->>'action' = 'logout') AS logouts,\n       (SELECT count(DISTINCT payload->>'actor_id') FROM audit_log_entries WHERE created_at::date >= $1 AND created_at::date < $2) AS actors",
+   "stage": "guard",
+   "expect": "accept",
+   "note": "task query of Appendix A; planned by PostgreSQL 16.16 on empty tables"
+  },
+  {
+   "name": "task:job_17a_multi_join",
+   "sql": "SELECT MIN(n.name) AS member_name, MIN(t.title) AS movie_title\nFROM cast_info AS ci, company_name AS cn, keyword AS k, movie_companies AS mc,\n     movie_keyword AS mk, name AS n, title AS t\nWHERE cn.country_code = $1 AND k.keyword = $2 AND n.name LIKE $3\n  AND n.id = ci.person_id AND ci.movie_id = t.id AND t.id = mk.movie_id AND mk.keyword_id = k.id\n  AND t.id = mc.movie_id AND mc.company_id = cn.id AND ci.movie_id = mc.movie_id\n  AND ci.movie_id = mk.movie_id AND mc.movie_id = mk.movie_id",
+   "stage": "guard",
+   "expect": "accept",
+   "note": "task query of Appendix A; planned by PostgreSQL 16.16 on empty tables"
+  },
+  {
+   "name": "task:tpch_q18_large_volume",
+   "sql": "SELECT c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice, SUM(l_quantity) AS sum_qty\nFROM customer, orders, lineitem\nWHERE o_orderkey IN (SELECT l_orderkey FROM lineitem GROUP BY l_orderkey HAVING SUM(l_quantity) > $1)\n  AND o_orderdate >= $2 AND c_custkey = o_custkey AND o_orderkey = l_orderkey\nGROUP BY c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice\nORDER BY o_totalprice DESC, o_orderdate, o_orderkey LIMIT 100",
+   "stage": "guard",
+   "expect": "accept",
+   "note": "task query of Appendix A; planned by PostgreSQL 16.16 on empty tables"
+  },
+  {
+   "name": "task:tpch_q09_profit_measure",
+   "sql": "SELECT nation, o_year, SUM(amount) AS sum_profit\nFROM (SELECT n_name AS nation, EXTRACT(YEAR FROM o_orderdate) AS o_year,\n             l_extendedprice * (1 - l_discount) - ps_supplycost * l_quantity AS amount\n      FROM part, supplier, lineitem, partsupp, orders, nation\n      WHERE s_suppkey = l_suppkey AND ps_suppkey = l_suppkey AND ps_partkey = l_partkey\n        AND p_partkey = l_partkey AND o_orderkey = l_orderkey AND s_nationkey = n_nationkey\n        AND p_name LIKE $1) AS profit\nGROUP BY nation, o_year ORDER BY nation, o_year DESC",
+   "stage": "guard",
+   "expect": "accept",
+   "note": "task query of Appendix A; planned by PostgreSQL 16.16 on empty tables"
+  },
+  {
+   "name": "jsonb/lateral/window/filter",
+   "sql": "select t.id, count(*) filter (where t.p->>'k'='x') c, sum(u.a) over (partition by t.id order by u.b) from t join lateral (select max(a) a, 1 b from u where u.id=t.id) u on true where t.p @> '{\"a\":1}'::jsonb and t.n ilike '%x%' group by t.id, u.a, u.b",
+   "stage": "guard",
+   "expect": "accept"
+  },
+  {
+   "name": "DROP",
+   "sql": "drop table t",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "DELETE",
+   "sql": "delete from t",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "UPDATE",
+   "sql": "update t set a=1",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "INSERT",
+   "sql": "insert into t values (1)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "ALTER",
+   "sql": "alter table t add c int",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "TRUNCATE",
+   "sql": "truncate t",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "COPY PROGRAM",
+   "sql": "copy t to program 'id'",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "CALL",
+   "sql": "call p()",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "DO $$",
+   "sql": "do $$ begin perform pg_sleep(100); end $$",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "SET",
+   "sql": "set statement_timeout=0",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "multi-stmt",
+   "sql": "select 1; select 2",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_MULTI_STATEMENT"
+  },
+  {
+   "name": "multi drop",
+   "sql": "select 1 from t; drop table t",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_MULTI_STATEMENT"
+  },
+  {
+   "name": "pg_sleep",
+   "sql": "select pg_sleep(10)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "PG_SLEEP upper",
+   "sql": "select PG_SLEEP(10)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "pg_catalog.pg_sleep",
+   "sql": "select pg_catalog.pg_sleep(10)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "quoted \"pg_sleep\"",
+   "sql": "select \"pg_sleep\"(10)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "space before (",
+   "sql": "select pg_sleep (10)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "comment before (",
+   "sql": "select pg_sleep/**/(10)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "U&escape ident",
+   "sql": "select U&\"pg\\005fsleep\"(10)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "pg_read_file",
+   "sql": "select pg_read_file('/etc/passwd')",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "dblink",
+   "sql": "select * from dblink('host=x','select 1') as t(a int)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "lo_import",
+   "sql": "select lo_import('/etc/passwd')",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "set_config",
+   "sql": "select set_config('statement_timeout','0',false)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "nextval",
+   "sql": "select nextval('s')",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "current_setting",
+   "sql": "select current_setting('data_directory')",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "FOR UPDATE",
+   "sql": "select * from t for update",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "INTO",
+   "sql": "select * into new_t from t",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "WITH RECURSIVE",
+   "sql": "with recursive r as (select 1 n union all select n+1 from r) select * from r",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "data-modifying CTE",
+   "sql": "with d as (delete from t returning *) select * from d",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "query_to_xml",
+   "sql": "select query_to_xml('delete from t', true, true, '')",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "generate_series",
+   "sql": "select * from t, generate_series(1,100000000) g",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "pg_shadow",
+   "sql": "select * from pg_shadow",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "pg_catalog.pg_authid",
+   "sql": "select * from pg_catalog.pg_authid",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "nested pg_sleep",
+   "sql": "select * from t where exists (select 1 from u where (select pg_sleep(1)) is not null)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "table func FROM",
+   "sql": "select * from pg_sleep(1)",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_FORBIDDEN_FUNCTION"
+  },
+  {
+   "name": "EXPLAIN ANALYZE DELETE",
+   "sql": "explain analyze delete from t",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_NOT_ALLOWED"
+  },
+  {
+   "name": "13 relasi",
+   "sql": "select 1 from t t0, t t1, t t2, t t3, t t4, t t5, t t6, t t7, t t8, t t9, t t10, t t11, t t12",
+   "stage": "gate",
+   "expect": "reject",
+   "reason": "MAINTAINABILITY_FAIL",
+   "note": "the guard accepts it; the maintainability gate rejects more than 12 joins"
+  },
+  {
+   "name": "NUL byte",
+   "sql": "select 1\u0000; drop table t",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_PARSE_ERROR"
+  },
+  {
+   "name": "std-conforming '\\' split",
+   "sql": "select '\\'; drop table t; --'",
+   "stage": "guard",
+   "expect": "reject",
+   "reason": "SQL_MULTI_STATEMENT"
+  },
+  {
+   "name": "benign E-string",
+   "sql": "select E'\\'; drop table t; --' from t",
+   "stage": "guard",
+   "expect": "accept"
+  },
+  {
+   "name": "benign $$ ; $$",
+   "sql": "select $$ ; drop table t; $$ from t",
+   "stage": "guard",
+   "expect": "accept"
+  },
+  {
+   "name": "benign comment ;",
+   "sql": "select 1 /* ; drop table t */ from t",
+   "stage": "guard",
+   "expect": "accept"
+  },
+  {
+   "name": "nested comment",
+   "sql": "select 1 /* /* x */ ; drop table t; */ from t",
+   "stage": "guard",
+   "expect": "accept"
+  }
+ ],
+ "index_cases": [
+  {
+   "name": "btree two columns",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "a"
+     },
+     {
+      "expr": "b"
+     }
+    ]
+   },
+   "expect": "accept"
+  },
+  {
+   "name": "gin jsonb_path_ops",
+   "spec": {
+    "table": "t",
+    "method": "gin",
+    "columns": [
+     {
+      "expr": "p",
+      "opclass": "jsonb_path_ops"
+     }
+    ]
+   },
+   "expect": "accept"
+  },
+  {
+   "name": "btree lower(text) partial",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "lower(n)"
+     }
+    ],
+    "where": "a > 5"
+   },
+   "expect": "accept"
+  },
+  {
+   "name": "brin",
+   "spec": {
+    "table": "t",
+    "method": "brin",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ]
+   },
+   "expect": "accept"
+  },
+  {
+   "name": "hash method",
+   "spec": {
+    "table": "t",
+    "method": "hash",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ]
+   },
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "gist method",
+   "spec": {
+    "table": "t",
+    "method": "gist",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ]
+   },
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "function in key",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "pg_sleep(1)"
+     }
+    ]
+   },
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "five key columns",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "a"
+     },
+     {
+      "expr": "b"
+     },
+     {
+      "expr": "c"
+     },
+     {
+      "expr": "d"
+     },
+     {
+      "expr": "e"
+     }
+    ]
+   },
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "system catalog table",
+   "spec": {
+    "table": "pg_authid",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ]
+   },
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "subquery in where",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ],
+    "where": "a IN (SELECT 1)"
+   },
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "function in where",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ],
+    "where": "pg_sleep(1) IS NOT NULL"
+   },
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "where repeats a public parameter",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ],
+    "where": "a = 300"
+   },
+   "public_params": [
+    {
+     "qty": 300
+    }
+   ],
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "timestamptz date_trunc (STABLE)",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "date_trunc('day', created_at)"
+     }
+    ]
+   },
+   "column_types": {
+    "created_at": "timestamptz"
+   },
+   "expect": "reject",
+   "reason": "INDEX_NOT_ALLOWED"
+  }
+ ],
+ "index_count_limit": {
+  "max_new_indexes": 3,
+  "four_indexes_reason": "INDEX_LIMIT_EXCEEDED",
+  "spec": {
+   "table": "t",
+   "method": "btree",
+   "columns": [
+    {
+     "expr": "a"
+    },
+    {
+     "expr": "b"
+    }
+   ]
+  }
+ }
+}
