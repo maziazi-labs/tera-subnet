@@ -29,7 +29,7 @@ crates/               Rust workspace
   tera-miner/           binary: axum service, answer cache, strategies
   tera-cli/             binary `tera-finops`: anonymize, deanonymize, lock-task, lint-sql
   tera-spec-tests/      test-only crate: protected spec tests, fakes, the pending macro
-xtask/                `cargo xtask`: no-manual-version, language-boundary, release-check
+xtask/                `cargo xtask`: no-manual-version, language-boundary, release-check, protect-tests, gen-schema
 sidecar/              Python 3.12 process that calls the Bittensor SDK (five commands)
 web/                  Astro + Starlight portal (TypeScript)
 packages/             distribution recipes: sidecar wheel, release tarball assembly
