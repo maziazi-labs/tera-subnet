@@ -22,6 +22,7 @@ verify: ## fmt, clippy, deny, tests, xtask checks (no Docker, no web)
 	$(CARGO) deny check
 	$(CARGO) nextest run --workspace
 	@for check in $(XTASK_CHECKS); do $(CARGO) xtask $$check || exit 1; done
+	$(CARGO) xtask protect-tests --check --lint
 	@if git rev-parse --verify --quiet $(BASE) >/dev/null; then \
 		$(CARGO) xtask no-manual-version --base $(BASE); \
 	else \
