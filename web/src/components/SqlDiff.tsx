@@ -1,13 +1,14 @@
 import { useState } from 'react';
+import { formatReduction } from '../data/format';
 
 export interface SqlDiffProps {
   /** SQL of the wasteful plan. */
   readonly anchorSql: string;
   /** SQL of the optimised plan. */
   readonly bestSql: string;
-  /** Buffers read by the wasteful plan. */
+  /** Buffer I/O of the wasteful plan. */
   readonly anchorBuffers: number;
-  /** Buffers read by the optimised plan. */
+  /** Buffer I/O of the optimised plan. */
   readonly bestBuffers: number;
   /** The index statement the optimiser proposes. */
   readonly indexDdl: string;
@@ -21,7 +22,8 @@ type View = 'anchor' | 'best';
 
 /**
  * The SQL and Buffer I/O diff panel of the home hero. One focus per viewport: the two plans are
- * shown one at a time, the reader chooses which one.
+ * shown one at a time, the reader chooses which one. The measured file holds one Buffer I/O
+ * number per plan, so every label names the plan it belongs to.
  */
 export default function SqlDiff({
   anchorSql,
@@ -35,7 +37,6 @@ export default function SqlDiff({
   const [view, setView] = useState<View>('best');
   const isAnchor = view === 'anchor';
   const sql = isAnchor ? anchorSql : bestSql;
-  const buffers = isAnchor ? anchorBuffers : bestBuffers;
 
   return (
     <section
@@ -77,12 +78,16 @@ export default function SqlDiff({
 
       <dl className="mt-4 grid grid-cols-2 gap-4 font-mono text-sm">
         <div>
-          <dt className="text-ink-muted">Shared hit blocks</dt>
-          <dd className="text-lg">{buffers}</dd>
+          <dt className="text-ink-muted">Buffer I/O, {anchorLabel}</dt>
+          <dd className="text-lg">{anchorBuffers}</dd>
         </div>
         <div>
-          <dt className="text-ink-muted">Read blocks</dt>
-          <dd className="text-lg">{buffers}</dd>
+          <dt className="text-ink-muted">Buffer I/O, {bestLabel}</dt>
+          <dd className="text-lg">{bestBuffers}</dd>
+        </div>
+        <div className="col-span-2">
+          <dt className="text-ink-muted">Reduction of the Buffer I/O</dt>
+          <dd className="text-lg">{formatReduction(anchorBuffers, bestBuffers)}</dd>
         </div>
       </dl>
 

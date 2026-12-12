@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import FixtureBadge from '../components/FixtureBadge.astro';
 import StateMessage from '../components/StateMessage.astro';
 import { benchmarkResultsForPage } from '../data/load';
+import { formatReduction } from '../data/format';
 
 const state = benchmarkResultsForPage();
 const results = state.status === 'ok' ? state.data : undefined;
@@ -53,8 +54,9 @@ const tasks = results?.tasks ?? [];
           <thead class="bg-surface-secondary">
             <tr>
               <th scope="col" class="border-b border-border px-4 py-3">Task</th>
-              <th scope="col" class="border-b border-border px-4 py-3">Shared hit blocks</th>
-              <th scope="col" class="border-b border-border px-4 py-3">Read blocks</th>
+              <th scope="col" class="border-b border-border px-4 py-3">Buffer I/O, wasteful plan</th>
+              <th scope="col" class="border-b border-border px-4 py-3">Buffer I/O, optimised plan</th>
+              <th scope="col" class="border-b border-border px-4 py-3">Reduction of the Buffer I/O</th>
               <th scope="col" class="border-b border-border px-4 py-3">Equivalent parameter sets</th>
             </tr>
           </thead>
@@ -66,6 +68,9 @@ const tasks = results?.tasks ?? [];
                 </th>
                 <td class="border-b border-border px-4 py-3 font-mono">{task.anchor.buffers}</td>
                 <td class="border-b border-border px-4 py-3 font-mono">{task.best.buffers}</td>
+                <td class="border-b border-border px-4 py-3 font-mono">
+                  {formatReduction(task.anchor.buffers, task.best.buffers)}
+                </td>
                 <td class="border-b border-border px-4 py-3 font-mono">
                   {task.best.equivalent_on.param_sets}
                 </td>
@@ -79,8 +84,9 @@ const tasks = results?.tasks ?? [];
 
   <p class="mt-8 max-w-[68ch] text-ink-muted">
     The comparison of the three arms, the SQL diff view, and the illustrative estimator arrive with
-    the benchmark page of the next commit. Every number above comes from a run that is written to
-    <code class="font-mono">benchmarks/results.json</code> with the image digest, the architecture,
-    and the PostgreSQL version.
+    the benchmark page of the next commit. Every measured number above comes from a run that is
+    written to <code class="font-mono">benchmarks/results.json</code> with the image digest, the
+    architecture, and the PostgreSQL version; while that file does not exist, the rows are the
+    labelled scaffold fixture.
   </p>
 </Base>

@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  REPO_ROOT,
   benchmarkResultsForPage,
+  findRepositoryRoot,
   loadBenchmarkResults,
   loadNetworkSnapshot,
   networkSnapshotForPage,
@@ -56,6 +58,21 @@ const MEASURED_NETWORK = JSON.stringify({
   ghcr_image: 'ghcr.io/maziazi-labs/tera-subnet',
   release_tag: 'v0.1.0',
   neurons_count: 3,
+});
+
+describe('the repository root', () => {
+  it('is the folder that holds the benchmarks data of the repository', () => {
+    expect(existsSync(join(REPO_ROOT, 'benchmarks'))).toBe(true);
+    expect(existsSync(join(REPO_ROOT, 'Cargo.toml'))).toBe(true);
+  });
+
+  it('is found from a folder inside the repository', () => {
+    const root = mkdtempSync(join(tmpdir(), 'tera-web-root-'));
+    mkdirSync(join(root, 'benchmarks'), { recursive: true });
+    mkdirSync(join(root, 'web', 'src'), { recursive: true });
+    writeFileSync(join(root, 'Cargo.toml'), '[workspace]\n', 'utf8');
+    expect(findRepositoryRoot(join(root, 'web', 'src'))).toBe(root);
+  });
 });
 
 describe('the benchmark results loader', () => {

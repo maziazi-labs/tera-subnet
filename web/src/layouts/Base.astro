@@ -1,5 +1,5 @@
 ---
-import { NAV_LINKS } from '../design/nav';
+import { NAV_LINKS, isCurrentPath } from '../design/nav';
 import '../styles/global.css';
 
 interface Props {
@@ -37,10 +37,10 @@ const path = Astro.url.pathname;
                 <li>
                   <a
                     href={link.href}
-                    aria-current={path === link.href ? 'page' : undefined}
+                    aria-current={isCurrentPath(path, link.href) ? 'page' : undefined}
                     class:list={[
                       'inline-flex min-h-11 items-center text-ink-muted hover:text-accent',
-                      path === link.href && 'font-semibold text-accent',
+                      isCurrentPath(path, link.href) && 'font-semibold text-accent',
                     ]}
                   >
                     {link.label}

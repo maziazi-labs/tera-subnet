@@ -7,13 +7,14 @@
  * that shows them carries a visible label.
  */
 import type { BenchmarkResults, NetworkSnapshot } from './contract';
+import { NOT_MEASURED } from './format';
 
 export const FIXTURE_LABEL = 'Scaffold fixture';
 
 export const fixtureBenchmarkResults: BenchmarkResults = {
   schema_version: '0.0.0-fixture',
-  generated_at: 'not measured yet',
-  image_digest: 'not measured yet',
+  generated_at: NOT_MEASURED,
+  image_digest: NOT_MEASURED,
   arch: 'linux/amd64',
   postgres_version: '16',
   tasks: [
@@ -42,7 +43,7 @@ export const fixtureNetworkSnapshot: NetworkSnapshot = {
   netuid: 0,
   taostats_url: 'https://taostats.io',
   snapshot_block: 0,
-  snapshot_at: 'not measured yet',
+  snapshot_at: NOT_MEASURED,
   hyperparameters: {
     commit_reveal_weights_enabled: false,
     tempo: 0,
@@ -50,6 +51,6 @@ export const fixtureNetworkSnapshot: NetworkSnapshot = {
     yuma: 'v2',
   },
   ghcr_image: 'ghcr.io/maziazi-labs/tera-subnet',
-  release_tag: 'not measured yet',
+  release_tag: NOT_MEASURED,
   neurons_count: 0,
 };

@@ -3,8 +3,10 @@
 The public portal: Astro with Starlight, React islands, Tailwind, TypeScript
 (`FRONTEND_SPEC.md`, a local planning file that is not tracked).
 
-- Routes: `/`, `/benchmarks`, `/network`, plus the docs pages generated from `docs/`.
-- The build reads only `docs/`, `benchmarks/results.json`, and `benchmarks/network.json`.
+- Routes: `/`, `/benchmarks`, `/whitepaper`, `/network`, and the docs pages generated from
+  `src/content/docs/docs/`.
+- The build reads only the docs collection, `benchmarks/results.json`, and
+  `benchmarks/network.json`.
 - Text rules of `CONTRIBUTING.md` ("Writing") are scanned in CI.
 
 CM-25 adds the scaffold and the first deploy; CM-26 and CM-27 add the two data routes. The pipeline
@@ -26,7 +28,7 @@ npm run scan:links     # the five navigation links against the build output
 
 | Path | Content |
 | --- | --- |
-| `astro.config.mjs` | Astro, Starlight for `/docs`, React for the islands, Tailwind through the Vite plugin |
+| `astro.config.ts` | Astro, Starlight for `/docs`, React for the islands, Tailwind through the Vite plugin |
 | `src/styles/tokens.css` | the design tokens, the single source of truth for the colours |
 | `src/design/` | the navigation, the token reader, the contrast, and the writing rules |
 | `src/data/` | the contract of the two data files, the loaders, and the scaffold fixtures |

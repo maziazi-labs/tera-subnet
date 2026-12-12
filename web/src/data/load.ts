@@ -3,13 +3,35 @@
  * when they are missing the routes fall back to the scaffold fixtures and say so.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, dirname, join, resolve } from 'node:path';
+import { cwd } from 'node:process';
 import type { BenchmarkResults, NetworkSnapshot } from './contract';
 import { fixtureBenchmarkResults, fixtureNetworkSnapshot } from './fixtures';
 
-/** The repository root, one level above the `web` directory. */
-export const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+/**
+ * The repository root: the ancestor of the given folder that holds the `benchmarks` data and the
+ * workspace manifest. The build bundles this module into the output, so the path of the module is
+ * the path of the bundle and not the path of this file; the root is found from the working
+ * directory of the build instead, which is the `web` package inside the repository.
+ */
+export function findRepositoryRoot(start: string = cwd()): string {
+  let directory = resolve(start);
+  for (;;) {
+    if (existsSync(join(directory, 'benchmarks')) && existsSync(join(directory, 'Cargo.toml'))) {
+      return directory;
+    }
+    const parent = dirname(directory);
+    if (parent === directory) {
+      break;
+    }
+    directory = parent;
+  }
+  // The markers are missing, so the package sits directly below the repository root.
+  return basename(resolve(start)) === 'web' ? resolve(start, '..') : resolve(start);
+}
+
+/** The repository root the build reads the two data files from. */
+export const REPO_ROOT = findRepositoryRoot();
 
 export type DataSource = 'measured' | 'fixture';
 

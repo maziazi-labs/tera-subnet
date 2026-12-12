@@ -82,9 +82,10 @@ const sections = [
           and with the same settings as the candidates, at the start of the evaluation window.
         </p>
         <p class="mt-3">
-          The champion reference is the best entry the network has seen for a task. A copy of it
-          earns nothing until the task has been unchanged for several rounds, so copying the
-          current best is not a strategy.
+          The champion reference is the best entry the network has seen for a task. While the task
+          keeps changing, a copy of it earns nothing, so copying the current best is not a
+          strategy. Only when the task has been unchanged for six rounds does the copy rule switch
+          off, so that a task which has settled does not stay empty.
         </p>
       </section>
 

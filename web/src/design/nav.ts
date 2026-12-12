@@ -23,3 +23,15 @@ export function outputPathFor(href: string): string {
   const clean = href.replace(/^\//, '').replace(/\/$/, '');
   return clean === '' ? 'index.html' : `${clean}/index.html`;
 }
+
+/**
+ * Whether a route is the one the reader is on. The built pages carry the path of the route with a
+ * trailing slash, so both paths are compared without it.
+ */
+export function isCurrentPath(pathname: string, href: string): boolean {
+  const clean = (path: string): string => {
+    const trimmed = path.replace(/\/+$/, '');
+    return trimmed === '' ? '/' : trimmed;
+  };
+  return clean(pathname) === clean(href);
+}

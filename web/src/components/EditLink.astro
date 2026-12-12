@@ -1,0 +1,35 @@
+---
+/*
+ * The "View on GitHub" link of every docs page (FRONTEND_SPEC.md section 3). Starlight builds the
+ * edit URL of the page from the `editLink.baseUrl` of the configuration and the path of the file;
+ * the link of this portal points at the file itself, because the docs of the repository are the
+ * single source of truth.
+ */
+import { Icon } from '@astrojs/starlight/components';
+
+const { editUrl } = Astro.locals.starlightRoute;
+const viewUrl = editUrl ? editUrl.toString().replace('/edit/', '/blob/') : undefined;
+---
+
+{
+  viewUrl && (
+    <a href={viewUrl} class="sl-flex print:hidden">
+      <Icon name="github" size="1.2em" />
+      View on GitHub
+    </a>
+  )
+}
+
+<style>
+  @layer starlight.core {
+    a {
+      gap: 0.5rem;
+      align-items: center;
+      text-decoration: none;
+      color: var(--sl-color-gray-3);
+    }
+    a:hover {
+      color: var(--sl-color-white);
+    }
+  }
+</style>

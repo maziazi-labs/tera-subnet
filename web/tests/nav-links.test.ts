@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { NAV_LINKS, outputPathFor } from '../src/design/nav';
+import { NAV_LINKS, isCurrentPath, outputPathFor } from '../src/design/nav';
 
 const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -36,5 +36,13 @@ describe('the global navigation', () => {
     expect(outputPathFor('/')).toBe('index.html');
     expect(outputPathFor('/benchmarks')).toBe('benchmarks/index.html');
     expect(outputPathFor('/network')).toBe('network/index.html');
+  });
+
+  it('marks the route the reader is on, with or without a trailing slash', () => {
+    expect(isCurrentPath('/', '/')).toBe(true);
+    expect(isCurrentPath('/benchmarks/', '/benchmarks')).toBe(true);
+    expect(isCurrentPath('/benchmarks', '/benchmarks')).toBe(true);
+    expect(isCurrentPath('/benchmarks/', '/')).toBe(false);
+    expect(isCurrentPath('/', '/benchmarks')).toBe(false);
   });
 });
