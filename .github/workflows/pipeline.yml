@@ -6,7 +6,7 @@ name: pipeline
 #
 # Jobs that later commits add (Dokumentasi.md section 12.5), each with the xtask check or the
 # artifact it needs:
-#   protected, scoring-version, schema, docs-guard   CM-02 and CM-08, CM-09, CM-03, CM-24
+#   scoring-version, schema, docs-guard               CM-09, CM-03, CM-24
 #   integration                                      CM-15 (label `integration`)
 #   release-assets, images, sandbox-images           CM-22
 #   web-deploy                                       CM-25 (needs the Cloudflare secrets)
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - uses: maziazi-labs/ci-templates/.github/actions/secret-scan@v1.5.0
@@ -53,7 +53,7 @@ jobs:
     permissions:
       pull-requests: read
     steps:
-      - uses: amannn/action-semantic-pull-request@v6
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -84,8 +84,8 @@ jobs:
       sidecar: ${{ steps.lanes.outputs.sidecar }}
       web: ${{ steps.lanes.outputs.web }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         with:
           filters: |
@@ -128,14 +128,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Toolchain
         run: |
           rustup show active-toolchain
           cargo --version
           rustc --version
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
         with:
           tool: cargo-nextest,cargo-deny
       - run: cargo fmt --all --check
@@ -148,10 +148,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo xtask language-boundary
       - name: Every release gate parses
         run: |
@@ -172,11 +172,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - run: uv sync --frozen --all-extras
         working-directory: sidecar
       - run: uv run ruff format --check .
@@ -195,8 +195,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - run: npm ci
@@ -217,10 +217,22 @@ jobs:
             exit 1
           fi
 
+  protected:
+    name: protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo xtask protect-tests --check --base origin/main
+      - run: cargo xtask protect-tests --lint
+
   ci-gate:
     name: ci gate
     if: always()
-    needs: [secrets, title, changes, rust, ops, sidecar, web]
+    needs: [secrets, title, changes, rust, ops, protected, sidecar, web]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
