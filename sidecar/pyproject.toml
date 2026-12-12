@@ -1,0 +1,37 @@
+[project]
+name = "tera-sidecar"
+version = "0.0.0"
+description = "The Python sidecar of tera-subnet: five commands, no scoring, no policy."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = ["bittensor==11.3.11"]
+
+[project.scripts]
+tera-sidecar = "tera_sidecar.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff==0.17.7", "radon==6.0.1", "jsonschema>=4.23"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tera_sidecar"]
+
+# The lint tables of this file are protected (Dokumentasi.md section 12.1).
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["ANN", "B", "D", "E", "F", "I", "N", "RUF", "SIM", "UP"]
+ignore = ["D203", "D213", "D401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D100", "D101", "D102", "D103", "D104", "ANN001", "ANN201"]
+
+[tool.radon]
+# `radon cc src -n C` reports every block of grade C or worse; the CI job runs it and the
+# repository keeps every function at grade C or better.
+cc_complexity = 3

@@ -14,6 +14,11 @@
       "type": "toml",
       "path": "Cargo.toml",
       "jsonpath": "$.workspace.package.version"
+    },
+    {
+      "type": "toml",
+      "path": "sidecar/pyproject.toml",
+      "jsonpath": "$.project.version"
     }
   ]
 }
