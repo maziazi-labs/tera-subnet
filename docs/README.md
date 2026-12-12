@@ -9,6 +9,7 @@ documents.
 | `FINDINGS.md` | Dated findings about CI/CD, the Bittensor SDK, the sandbox, and the toolchain. | the commit that finds one |
 | `getting-started/`, `architecture/`, `incentive-mechanism/`, `operators/`, `whitepaper/` | Public pages. | CM-24 |
 | `reference/` | Generated pages: `cli.md`, `protocol-api.md`, `sidecar-protocol.md`, `core-functions.md`. | `cargo xtask sync-docs` |
+| `reference/wire.schema.json` | The JSON Schemas of the wire types of section 5.1. | `cargo xtask gen-schema` |
 
 Rules for text under `docs/` and `web/`: English with US spelling, no em dash character, the network
 is the "Bittensor testnet (`test`)", and none of the phrases listed in `CONTRIBUTING.md` under

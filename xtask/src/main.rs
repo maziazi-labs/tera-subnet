@@ -5,6 +5,7 @@
 mod gates;
 mod language;
 mod protect;
+mod schema;
 mod version;
 
 use std::path::PathBuf;
@@ -35,8 +36,7 @@ impl Failure {
 }
 
 /// Stubs for checks that later commits implement.
-const STUBS: [(&str, &str); 4] = [
-    ("gen-schema", "CM-03"),
+const STUBS: [(&str, &str); 3] = [
     ("scoring-version-check", "CM-09"),
     ("sync-docs", "CM-24"),
     ("docs-guard", "CM-24"),
@@ -48,6 +48,7 @@ fn usage() {
     eprintln!("  language-boundary");
     eprintln!("  release-check <version> [--dry-run] [--file <path>]");
     eprintln!("  protect-tests [--check] [--lint] [--update [--record-scaffold]] [--base <ref>]");
+    eprintln!("  gen-schema [--check]");
     for (name, cm) in STUBS {
         eprintln!("  {name} [--allow-stub]   (stub until {cm})");
     }
@@ -108,6 +109,7 @@ fn main() -> ExitCode {
         "protect-tests" => protect::run(rest),
         "language-boundary" => language::run(),
         "release-check" => gates::run(rest),
+        "gen-schema" => schema::run(rest),
         "help" | "--help" | "-h" => {
             usage();
             Ok(())

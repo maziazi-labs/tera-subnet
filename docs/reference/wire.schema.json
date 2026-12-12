@@ -1,0 +1,669 @@
+{
+  "$defs": {
+    "ErrorBody": {
+      "additionalProperties": false,
+      "description": "The body of an error envelope (section 5.1).",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode",
+          "description": "The code of the failure."
+        },
+        "details": {
+          "additionalProperties": true,
+          "default": {},
+          "description": "The details of the failure, empty when there are none.",
+          "type": "object"
+        },
+        "message": {
+          "description": "A human readable message.",
+          "type": "string"
+        },
+        "request_id": {
+          "description": "The identifier of the request.",
+          "type": "string"
+        },
+        "retryable": {
+          "description": "Whether the client may repeat the request.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "request_id",
+        "retryable"
+      ],
+      "type": "object"
+    },
+    "ErrorCode": {
+      "description": "The code of an HTTP failure, as the miner returns it (section 5.5).",
+      "oneOf": [
+        {
+          "const": "BAD_REQUEST",
+          "description": "The body is not parsable JSON.",
+          "type": "string"
+        },
+        {
+          "const": "AUTH_MALFORMED",
+          "description": "The `X-Bittensor` headers are missing or invalid.",
+          "type": "string"
+        },
+        {
+          "const": "AUTH_WRONG_RECEIVER",
+          "description": "The request was signed for another hotkey.",
+          "type": "string"
+        },
+        {
+          "const": "AUTH_STALE",
+          "description": "The nonce is outside the 10 s past and 2 s future window.",
+          "type": "string"
+        },
+        {
+          "const": "AUTH_REPLAYED",
+          "description": "The hotkey and nonce were already accepted.",
+          "type": "string"
+        },
+        {
+          "const": "AUTH_BAD_SIGNATURE",
+          "description": "The signature, the scheme, or the sender is wrong.",
+          "type": "string"
+        },
+        {
+          "const": "CALLER_NOT_PERMITTED",
+          "description": "The caller is not a validator with a permit and enough stake.",
+          "type": "string"
+        },
+        {
+          "const": "PAYLOAD_TOO_LARGE",
+          "description": "The body is larger than 256 KiB.",
+          "type": "string"
+        },
+        {
+          "const": "UNSUPPORTED_MEDIA_TYPE",
+          "description": "The media type is not `application/json`.",
+          "type": "string"
+        },
+        {
+          "const": "SCHEMA_INVALID",
+          "description": "The body does not match the schema.",
+          "type": "string"
+        },
+        {
+          "const": "SCHEMA_VERSION_UNSUPPORTED",
+          "description": "The body carries a schema version the miner does not accept.",
+          "type": "string"
+        },
+        {
+          "const": "RATE_LIMITED",
+          "description": "The caller sent too many requests.",
+          "type": "string"
+        },
+        {
+          "const": "INTERNAL",
+          "description": "The miner failed.",
+          "type": "string"
+        },
+        {
+          "const": "BUSY",
+          "description": "The miner is at its concurrency limit.",
+          "type": "string"
+        },
+        {
+          "const": "SIDECAR_UNAVAILABLE",
+          "description": "The sidecar of the miner is down; authentication cannot run.",
+          "type": "string"
+        }
+      ],
+      "title": "ErrorCode"
+    },
+    "ErrorEnvelope": {
+      "additionalProperties": false,
+      "description": "The envelope every non-2xx answer carries (section 5.1).",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ErrorBody",
+          "description": "The failure."
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "title": "ErrorEnvelope",
+      "type": "object"
+    },
+    "Ident": {
+      "description": "A SQL identifier: a lowercase name of at most 63 characters (section 5.3).",
+      "type": "string"
+    },
+    "IndexColumn": {
+      "additionalProperties": false,
+      "description": "One column of an index (section 5.3).",
+      "properties": {
+        "expr": {
+          "description": "The expression the index sorts on.",
+          "type": "string"
+        },
+        "nulls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NullsOrder"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the null values go."
+        },
+        "opclass": {
+          "$ref": "#/$defs/Opclass",
+          "description": "The operator class of the expression."
+        },
+        "order": {
+          "$ref": "#/$defs/SortOrder",
+          "description": "The sort order of the expression."
+        }
+      },
+      "required": [
+        "expr"
+      ],
+      "title": "IndexColumn",
+      "type": "object"
+    },
+    "IndexMethod": {
+      "description": "The method of an index (section 5.3).\n\nThe type accepts every method PostgreSQL knows; the guard allows only `btree`, `gin`, and\n`brin` (section 5.3).",
+      "oneOf": [
+        {
+          "const": "btree",
+          "description": "`btree`.",
+          "type": "string"
+        },
+        {
+          "const": "gin",
+          "description": "`gin`.",
+          "type": "string"
+        },
+        {
+          "const": "brin",
+          "description": "`brin`.",
+          "type": "string"
+        },
+        {
+          "const": "gist",
+          "description": "`gist`.",
+          "type": "string"
+        },
+        {
+          "const": "hash",
+          "description": "`hash`.",
+          "type": "string"
+        }
+      ],
+      "title": "IndexMethod"
+    },
+    "IndexSpec": {
+      "additionalProperties": false,
+      "description": "One index of a solution (section 5.3).",
+      "properties": {
+        "columns": {
+          "description": "The columns of the index, at least one and at most 16.",
+          "items": {
+            "$ref": "#/$defs/IndexColumn"
+          },
+          "type": "array"
+        },
+        "include": {
+          "default": [],
+          "description": "The columns the index carries without sorting them.",
+          "items": {
+            "$ref": "#/$defs/Ident"
+          },
+          "type": "array"
+        },
+        "method": {
+          "$ref": "#/$defs/IndexMethod",
+          "description": "The method of the index."
+        },
+        "name": {
+          "$ref": "#/$defs/Ident",
+          "description": "The name of the index; the validator assigns `px_1`, `px_2`, and so on."
+        },
+        "table": {
+          "$ref": "#/$defs/Ident",
+          "description": "The table the index belongs to."
+        },
+        "where": {
+          "default": null,
+          "description": "The predicate of a partial index.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "table",
+        "method",
+        "columns"
+      ],
+      "title": "IndexSpec",
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "The limits of the task; the values are an echo of the constants (section 5.3).",
+      "properties": {
+        "max_new_indexes": {
+          "description": "The most indexes the validator accepts.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_sql_bytes": {
+          "description": "The most bytes the statement may have.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "statement_timeout_ms": {
+          "description": "The time budget of one statement, in milliseconds.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_new_indexes",
+        "max_sql_bytes",
+        "statement_timeout_ms"
+      ],
+      "title": "Limits",
+      "type": "object"
+    },
+    "NullsOrder": {
+      "description": "Where the null values of an index column go (section 5.3).",
+      "oneOf": [
+        {
+          "const": "first",
+          "description": "Nulls first.",
+          "type": "string"
+        },
+        {
+          "const": "last",
+          "description": "Nulls last.",
+          "type": "string"
+        }
+      ]
+    },
+    "Opclass": {
+      "description": "The operator class of an index column, for example `int8_ops` (section 5.3).",
+      "title": "Opclass",
+      "type": "string"
+    },
+    "OptimizeRequest": {
+      "additionalProperties": false,
+      "description": "The request the validator sends to a miner (section 5.3).",
+      "properties": {
+        "baseline": {
+          "$ref": "#/$defs/Solution",
+          "description": "The anchor: the original query without new indexes."
+        },
+        "baseline_plan": {
+          "default": null,
+          "description": "The plan of the anchor on the first public parameter set."
+        },
+        "champion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Solution"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The champion of the task, as a reference only (section 7.7)."
+        },
+        "champion_buffers": {
+          "default": null,
+          "description": "The buffers of the champion, as a reference only (section 7.7).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "dataset_id": {
+          "description": "The dataset image, pinned by digest.",
+          "type": "string"
+        },
+        "ddl": {
+          "description": "The DDL of the original schema.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "deadline_unix_ms": {
+          "description": "The deadline of the round, in milliseconds since the epoch.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits",
+          "description": "The limits of the task."
+        },
+        "param_specs": {
+          "description": "The parameters of the task; the statement refers to them as `$1`, `$2`, and so on.",
+          "items": {
+            "$ref": "#/$defs/ParamSpec"
+          },
+          "type": "array"
+        },
+        "public_params": {
+          "description": "The public parameter sets; at most five, the MVP sends two.",
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "description": "The identifier of the request; the answer repeats it.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "result_order": {
+          "$ref": "#/$defs/ResultOrder",
+          "description": "Whether the rows of the result have an order."
+        },
+        "round_id": {
+          "description": "The round of the task.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion",
+          "description": "The version of the wire format."
+        },
+        "task_id": {
+          "description": "The task of the round.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "request_id",
+        "task_id",
+        "round_id",
+        "deadline_unix_ms",
+        "dataset_id",
+        "ddl",
+        "param_specs",
+        "public_params",
+        "result_order",
+        "baseline",
+        "limits"
+      ],
+      "title": "OptimizeRequest",
+      "type": "object"
+    },
+    "OptimizeResponse": {
+      "additionalProperties": false,
+      "description": "The answer of a miner (section 5.3).",
+      "properties": {
+        "notes": {
+          "default": null,
+          "description": "A note for the operator; the scoring ignores it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request_id": {
+          "description": "The identifier of the request this answers.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "round_id": {
+          "description": "The round of the task.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "schema_version": {
+          "$ref": "#/$defs/SchemaVersion",
+          "description": "The version of the wire format."
+        },
+        "solution": {
+          "$ref": "#/$defs/Solution",
+          "description": "The answer."
+        },
+        "task_id": {
+          "description": "The task of the round.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "request_id",
+        "task_id",
+        "round_id",
+        "solution"
+      ],
+      "title": "OptimizeResponse",
+      "type": "object"
+    },
+    "ParamSpec": {
+      "additionalProperties": false,
+      "description": "A bound parameter of a task (section 5.3).",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Ident",
+          "description": "The name of the parameter; the statement refers to it as `$1`, `$2`, and so on."
+        },
+        "pg_type": {
+          "$ref": "#/$defs/PgType",
+          "description": "The PostgreSQL type of the parameter."
+        }
+      },
+      "required": [
+        "name",
+        "pg_type"
+      ],
+      "title": "ParamSpec",
+      "type": "object"
+    },
+    "PgType": {
+      "description": "The type of a bound parameter (section 5.3).",
+      "oneOf": [
+        {
+          "const": "int4",
+          "description": "`int4`.",
+          "type": "string"
+        },
+        {
+          "const": "int8",
+          "description": "`int8`.",
+          "type": "string"
+        },
+        {
+          "const": "numeric",
+          "description": "`numeric`.",
+          "type": "string"
+        },
+        {
+          "const": "float8",
+          "description": "`float8`.",
+          "type": "string"
+        },
+        {
+          "const": "text",
+          "description": "`text`.",
+          "type": "string"
+        },
+        {
+          "const": "varchar",
+          "description": "`varchar`.",
+          "type": "string"
+        },
+        {
+          "const": "char",
+          "description": "`char`.",
+          "type": "string"
+        },
+        {
+          "const": "uuid",
+          "description": "`uuid`.",
+          "type": "string"
+        },
+        {
+          "const": "date",
+          "description": "`date`.",
+          "type": "string"
+        },
+        {
+          "const": "timestamp",
+          "description": "`timestamp`.",
+          "type": "string"
+        },
+        {
+          "const": "timestamptz",
+          "description": "`timestamptz`.",
+          "type": "string"
+        },
+        {
+          "const": "bool",
+          "description": "`bool`.",
+          "type": "string"
+        },
+        {
+          "const": "jsonb",
+          "description": "`jsonb`.",
+          "type": "string"
+        }
+      ]
+    },
+    "ResultOrder": {
+      "description": "Whether the rows of the result have an order (section 5.3).",
+      "oneOf": [
+        {
+          "const": "any",
+          "description": "The rows may come in any order.",
+          "type": "string"
+        },
+        {
+          "const": "ordered",
+          "description": "The rows come in the order the query defines.",
+          "type": "string"
+        }
+      ],
+      "title": "ResultOrder"
+    },
+    "SchemaVersion": {
+      "description": "The schema version of a request or a response (section 5.1).",
+      "title": "SchemaVersion",
+      "type": "string"
+    },
+    "Solution": {
+      "additionalProperties": false,
+      "description": "The answer of a miner: a statement and the indexes it adds (section 5.3).",
+      "properties": {
+        "new_indexes": {
+          "default": [],
+          "description": "The complete set of indexes added to the original schema.",
+          "items": {
+            "$ref": "#/$defs/IndexSpec"
+          },
+          "type": "array"
+        },
+        "rewritten_sql": {
+          "description": "The rewritten statement.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rewritten_sql"
+      ],
+      "title": "Solution",
+      "type": "object"
+    },
+    "SortOrder": {
+      "description": "The sort order of an index column (section 5.3).",
+      "oneOf": [
+        {
+          "const": "asc",
+          "description": "Ascending.",
+          "type": "string"
+        },
+        {
+          "const": "desc",
+          "description": "Descending.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$id": "https://github.com/maziazi-labs/tera-subnet/blob/main/docs/reference/wire.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The wire types of the miner protocol (Dokumentasi.md section 5.3).",
+  "properties": {
+    "ErrorCode": {
+      "$ref": "#/$defs/ErrorCode"
+    },
+    "ErrorEnvelope": {
+      "$ref": "#/$defs/ErrorEnvelope"
+    },
+    "Ident": {
+      "$ref": "#/$defs/Ident"
+    },
+    "IndexColumn": {
+      "$ref": "#/$defs/IndexColumn"
+    },
+    "IndexMethod": {
+      "$ref": "#/$defs/IndexMethod"
+    },
+    "IndexSpec": {
+      "$ref": "#/$defs/IndexSpec"
+    },
+    "Limits": {
+      "$ref": "#/$defs/Limits"
+    },
+    "NullsOrder": {
+      "$ref": "#/$defs/NullsOrder"
+    },
+    "Opclass": {
+      "$ref": "#/$defs/Opclass"
+    },
+    "OptimizeRequest": {
+      "$ref": "#/$defs/OptimizeRequest"
+    },
+    "OptimizeResponse": {
+      "$ref": "#/$defs/OptimizeResponse"
+    },
+    "ParamSpec": {
+      "$ref": "#/$defs/ParamSpec"
+    },
+    "PgType": {
+      "$ref": "#/$defs/PgType"
+    },
+    "ResultOrder": {
+      "$ref": "#/$defs/ResultOrder"
+    },
+    "SchemaVersion": {
+      "$ref": "#/$defs/SchemaVersion"
+    },
+    "Solution": {
+      "$ref": "#/$defs/Solution"
+    },
+    "SortOrder": {
+      "$ref": "#/$defs/SortOrder"
+    }
+  },
+  "title": "tera wire types",
+  "type": "object"
+}
