@@ -1,0 +1,86 @@
+---
+import Base from '../layouts/Base.astro';
+import FixtureBadge from '../components/FixtureBadge.astro';
+import StateMessage from '../components/StateMessage.astro';
+import { benchmarkResultsForPage } from '../data/load';
+
+const state = benchmarkResultsForPage();
+const results = state.status === 'ok' ? state.data : undefined;
+const tasks = results?.tasks ?? [];
+---
+
+<Base
+  title="Benchmarks: Tera FinOps on TPC-H and open source workloads"
+  description="The measured plans of the Tera FinOps subnet on five tasks: one shot language model, one agent with an EXPLAIN loop, and miners with a best of N search."
+>
+  <h1 class="text-3xl font-semibold tracking-tight">Benchmarks</h1>
+
+  <p class="mt-3 text-ink-muted">
+    <a
+      href="https://github.com/maziazi-labs/tera-subnet/blob/main/tooling/prototypes/postgres/tpch.py"
+      class="text-accent underline"
+    >
+      Reference Benchmark (PostgreSQL 16 sandbox)
+    </a>
+  </p>
+
+  {
+    state.status === 'ok' && state.source === 'fixture' ? (
+      <p class="mt-4">
+        <FixtureBadge />
+      </p>
+    ) : null
+  }
+
+  {
+    state.status === 'empty' ? <StateMessage kind="empty" title="No measured run yet" message={state.message} /> : null
+  }
+  {
+    state.status === 'error' ? <StateMessage kind="error" title="The measured run cannot be read" message={state.message} /> : null
+  }
+
+  {
+    tasks.length === 0 ? (
+      <StateMessage
+        kind="empty"
+        title="No task has results yet"
+        message="The measured run writes one row per task. The first run has not landed."
+      />
+    ) : (
+      <div class="mt-8 overflow-x-auto">
+        <table class="w-full border-collapse rounded-block border border-border text-left text-sm">
+          <caption class="sr-only">The measured plans per task</caption>
+          <thead class="bg-surface-secondary">
+            <tr>
+              <th scope="col" class="border-b border-border px-4 py-3">Task</th>
+              <th scope="col" class="border-b border-border px-4 py-3">Shared hit blocks</th>
+              <th scope="col" class="border-b border-border px-4 py-3">Read blocks</th>
+              <th scope="col" class="border-b border-border px-4 py-3">Equivalent parameter sets</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tasks.map((task) => (
+              <tr>
+                <th scope="row" class="border-b border-border px-4 py-3 font-mono font-normal">
+                  {task.task_id}
+                </th>
+                <td class="border-b border-border px-4 py-3 font-mono">{task.anchor.buffers}</td>
+                <td class="border-b border-border px-4 py-3 font-mono">{task.best.buffers}</td>
+                <td class="border-b border-border px-4 py-3 font-mono">
+                  {task.best.equivalent_on.param_sets}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  <p class="mt-8 max-w-[68ch] text-ink-muted">
+    The comparison of the three arms, the SQL diff view, and the illustrative estimator arrive with
+    the benchmark page of the next commit. Every number above comes from a run that is written to
+    <code class="font-mono">benchmarks/results.json</code> with the image digest, the architecture,
+    and the PostgreSQL version.
+  </p>
+</Base>

@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/*
+ * Base rules of the portal. Everything else is a Tailwind utility in the components.
+ * The rules below are the ones that cannot be expressed as a utility: the reading column, the
+ * focus ring, and the reduced-motion behaviour.
+ */
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+
+  h1,
+  h2 {
+    letter-spacing: -0.02em;
+    font-weight: 600;
+  }
+
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A visible high-contrast focus on every interactive element */
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* Touch targets of 44px on mobile */
+  @media (max-width: 640px) {
+    a[href],
+    button {
+      min-height: 44px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

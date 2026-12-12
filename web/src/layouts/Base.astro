@@ -1,0 +1,66 @@
+---
+import { NAV_LINKS } from '../design/nav';
+import '../styles/global.css';
+
+interface Props {
+  readonly title: string;
+  readonly description: string;
+}
+
+const { title, description } = Astro.props;
+const path = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+  </head>
+  <body class="min-h-screen bg-surface text-ink">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:rounded-control focus:bg-accent focus:px-4 focus:py-2 focus:text-white"
+    >
+      Skip to the content
+    </a>
+
+    <header class="border-b border-border">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-4">
+        <a href="/" class="text-lg font-semibold tracking-tight">Tera FinOps</a>
+        <nav aria-label="Main">
+          <ul class="flex flex-wrap gap-x-6 gap-y-1">
+            {
+              NAV_LINKS.map((link) => (
+                <li>
+                  <a
+                    href={link.href}
+                    aria-current={path === link.href ? 'page' : undefined}
+                    class:list={[
+                      'inline-flex min-h-11 items-center text-ink-muted hover:text-accent',
+                      path === link.href && 'font-semibold text-accent',
+                    ]}
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="mx-auto max-w-6xl px-4 py-10">
+      <slot />
+    </main>
+
+    <footer class="border-t border-border">
+      <p class="mx-auto max-w-6xl px-4 py-6 text-sm text-ink-muted">
+        Powered by Bittensor
+      </p>
+    </footer>
+  </body>
+</html>

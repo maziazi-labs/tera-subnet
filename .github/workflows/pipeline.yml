@@ -208,14 +208,37 @@ jobs:
       - name: Writing rules (em dash and banned phrases)
         run: |
           set -euo pipefail
-          if grep -rn $'\u2014' docs web; then
+          # The dependencies of the web package are installed in web/node_modules by the step
+          # above, so they are left out of the scan of the public text.
+          if grep -rn --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.astro $'\u2014' docs web; then
             echo "::error::em dash in public text (CONTRIBUTING.md, Writing)"
             exit 1
           fi
-          if grep -rniE 'Finney Testnet|X-BT-|ratchet|sqlglot|FastAPI|proven equivalent|guaranteed' docs web; then
+          if grep -rniE --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.astro 'Finney Testnet|X-BT-|ratchet|sqlglot|FastAPI|proven equivalent|guaranteed' docs web; then
             echo "::error::banned phrase in public text (CONTRIBUTING.md, Writing)"
             exit 1
           fi
+
+  # The portal is deployed to Cloudflare Workers static assets with the organisation workflow
+  # (FRONTEND_SPEC.md section 2). A pull request gets a preview, a push to main gets the
+  # production deployment, and the deployment never runs in production mode on a pull request.
+  web-deploy:
+    name: web deploy
+    needs: [changes, web]
+    if: needs.changes.outputs.web == 'true'
+    uses: maziazi-labs/ci-templates/.github/workflows/cd-frontend.yml@v1.5.0
+    with:
+      mode: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
+      working-directory: web
+      # R-21: Astro 7.5 needs Node 22.23.4 or newer, so the image is named explicitly.
+      container-image: mirror.gcr.io/library/node:22-bookworm-slim
+      build-command: npm ci && npm run build
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    permissions:
+      contents: read
+      deployments: write
 
   protected:
     name: protected

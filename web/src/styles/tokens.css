@@ -1,0 +1,35 @@
+/*
+ * Design tokens of the visual system (FRONTEND_SPEC.md section 7): light first, WCAG AA.
+ *
+ * This file is the single source of truth for the colours of the portal. The contrast test
+ * (`tests/contrast.test.ts`) parses these hex values and checks every text and surface pair
+ * against WCAG AA, so a change here that breaks the contrast fails the build.
+ */
+@theme {
+  /* Surfaces and borders */
+  --color-surface: #faf9f6;
+  --color-surface-secondary: #f2f0eb;
+  --color-border: #e2dfd7;
+
+  /* Text: primary and secondary */
+  --color-ink: #141413;
+  --color-ink-muted: #57554e;
+
+  /* The one accent colour: primary actions, active navigation, efficiency markers */
+  --color-accent: #0f766e;
+
+  /* The two diff markers */
+  --color-diff-wasteful: #b91c1c;
+  --color-diff-optimised: #15803d;
+
+  /* Type */
+  --font-sans: "Inter", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  /* Corners: 6px on buttons and inputs, 8px on code blocks and tables, no pills */
+  --radius-control: 6px;
+  --radius-block: 8px;
+
+  /* Reading column: 68ch maximum (FRONTEND_SPEC.md section 7) */
+  --spacing-reading: 68ch;
+}
