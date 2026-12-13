@@ -2,8 +2,9 @@
 //!
 //! The round hands over the scored entries after the champion handling; this module decides the
 //! participants, groups them into clusters, and gives every entry its factor `D`. The score is
-//! `E = I · D`. Three inputs decide the outcome and none of them is miner-controlled: the gate
-//! `G`, the hashes of the plan, and the coldkey that pays for the hotkey.
+//! `E = I · D`. Three relations decide the clusters: the gate `G` of the round, the hashes of the
+//! statement, and the coldkey that pays for the hotkey. The order inside a cluster follows the
+//! result seed, which no miner sees before it answers.
 
 use std::collections::HashMap;
 
@@ -13,7 +14,7 @@ use crate::constants::DUP_BASE;
 ///
 /// Sixteen bytes keep the collision of two tickets practically impossible, and the tie falls to
 /// the SS58 string.
-const LOTTERY_DIGEST_LEN: usize = 16;
+pub const LOTTERY_DIGEST_LEN: usize = 16;
 
 /// The champion of a task, as far as the de-duplication needs it (section 7.7).
 #[derive(Debug, Clone, Copy)]
@@ -130,14 +131,21 @@ pub fn dedup<'a>(
         .collect();
 
     let mut parent: Vec<usize> = (0..entries.len()).collect();
-    let mut seen: HashMap<&str, usize> = HashMap::new();
+    let mut by_canonical: HashMap<&str, usize> = HashMap::new();
+    let mut by_plan_shape: HashMap<&str, usize> = HashMap::new();
+    let mut by_coldkey: HashMap<&str, usize> = HashMap::new();
     for &index in &participants {
         let entry = &entries[index];
         if let Some(hash) = entry.canonical_hash {
-            join_or_insert(&mut seen, &mut parent, hash, index);
+            join_or_insert(&mut by_canonical, &mut parent, hash, index);
         }
-        join_or_insert(&mut seen, &mut parent, entry.plan_shape_hash, index);
-        join_or_insert(&mut seen, &mut parent, entry.coldkey, index);
+        join_or_insert(
+            &mut by_plan_shape,
+            &mut parent,
+            entry.plan_shape_hash,
+            index,
+        );
+        join_or_insert(&mut by_coldkey, &mut parent, entry.coldkey, index);
     }
 
     let mut clusters: HashMap<usize, Vec<usize>> = HashMap::new();
