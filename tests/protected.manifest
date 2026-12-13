@@ -3,7 +3,7 @@
     ".github/CODEOWNERS":
       "5bda1e5c3e21bcfba53a60eb73f9094062b884cd733ce2f19878f70782e62e2e",
     ".github/workflows/pipeline.yml":
-      "670045c3064130bd20dc4efbe5510508510b86f369c0e7353a2cbf74f1e1edac",
+      "051e52d6facb132a42ff90934ff14f672a3076dbc5e1586ce67143e1150d0b97",
     ".sqlfluff":
       "8aa917dc4d4d4c0be6ed1447d318dee9427dfde7e3316ecb71ca4d2f22a20f86",
     "CONTRIBUTING.md":
@@ -59,10 +59,10 @@
     "tests/golden/sql_attack_corpus.json":
       "1743a49be248c2aa0c2b740e6feadb231365cddd54dae14140e44eb24d2f9529",
     "xtask/src/protect.rs":
-      "7db6dd2156e6bdb59bc0df7f907b65322794fdbd434aa9826f4b9e36c957ec85"
+      "d29b09438186d685152dcf4d713538003cdc1da3dd33fe79cac06270bc0a6f5b"
   },
   "scaffold_commit":
-    "83207956044511bb6c07a57fdd3f8ba8dfb0256e",
+    "6394f38f7bf423f7253fb679b48a6cf3cc359ad5",
   "test_ids": [
     "crates/tera-spec-tests/src/lib.rs::$name",
     "crates/tera-spec-tests/tests/adversarial_sim.rs::every_corpus_case_carries_a_class",

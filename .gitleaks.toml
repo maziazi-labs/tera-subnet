@@ -1,0 +1,7 @@
+# The secret scan of the pipeline reads a path next to a 64 hex value as a secret. The protected
+# manifest holds the hashes of the protected set of section 12.1, not secrets.
+title = "tera-subnet"
+
+[[allowlists]]
+description = "the protected manifest holds hashes, not secrets"
+paths = ['''tests/protected\.manifest''']
