@@ -269,7 +269,12 @@ jobs:
 
   versioning:
     name: versioning
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # `always()` is required: without it the job inherits the implicit `success()` of its
+    # whole upstream graph, and that graph holds the skipped jobs `title`, `sidecar` and
+    # `web` on a push, so the job never started and release-please never opened a release
+    # pull request. The result of the direct need is read with the index syntax because the
+    # job id carries a hyphen.
+    if: always() && needs['ci-gate'].result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [ci-gate]
     uses: maziazi-labs/ci-templates/.github/workflows/cd-versioning.yml@v1.5.0
     with:
