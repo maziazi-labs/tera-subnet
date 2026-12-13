@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/maziazi-labs/tera-subnet/compare/v0.1.0...v0.2.0) (2026-12-13)
+
+
+### Features
+
+* **scoring:** the tiering, the moving average, the weight vector, and the champion ([#79](https://github.com/maziazi-labs/tera-subnet/issues/79)) ([4ef8eab](https://github.com/maziazi-labs/tera-subnet/commit/4ef8eaba138bd5c2de598bd2a3d414df6bc260c3))
+
+
+### Bug Fixes
+
+* **build:** the workspace resolves after the 0.1.0 release ([#73](https://github.com/maziazi-labs/tera-subnet/issues/73)) ([5fdaaa4](https://github.com/maziazi-labs/tera-subnet/commit/5fdaaa4a39a4dce89ffad797f64b6f3a167431e5))
+
 ## 0.1.0 (2026-12-13)
 
 
