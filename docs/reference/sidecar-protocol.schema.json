@@ -1,0 +1,387 @@
+{
+  "$defs": {
+    "Error": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "Failure": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/Error"
+        },
+        "id": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ok": {
+          "const": false
+        },
+        "v": {
+          "const": 1
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "ok",
+        "error"
+      ],
+      "type": "object"
+    },
+    "Hyperparameters": {
+      "additionalProperties": false,
+      "properties": {
+        "commit_reveal_weights_enabled": {
+          "type": "boolean"
+        },
+        "min_allowed_weights": {
+          "type": "integer"
+        },
+        "tempo": {
+          "type": "integer"
+        },
+        "weights_rate_limit": {
+          "type": "integer"
+        },
+        "weights_version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "weights_version",
+        "min_allowed_weights",
+        "commit_reveal_weights_enabled",
+        "tempo",
+        "weights_rate_limit"
+      ],
+      "type": "object"
+    },
+    "Neuron": {
+      "additionalProperties": false,
+      "properties": {
+        "axon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "coldkey": {
+          "type": "string"
+        },
+        "hotkey": {
+          "type": "string"
+        },
+        "total_stake": {
+          "type": "integer"
+        },
+        "uid": {
+          "type": "integer"
+        },
+        "validator_permit": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "uid",
+        "hotkey",
+        "coldkey",
+        "axon",
+        "validator_permit",
+        "total_stake"
+      ],
+      "type": "object"
+    },
+    "PingResult": {
+      "additionalProperties": false,
+      "properties": {
+        "hotkey_ss58": {
+          "type": "string"
+        },
+        "network": {
+          "type": "string"
+        },
+        "sdk_version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sdk_version",
+        "network",
+        "hotkey_ss58"
+      ],
+      "type": "object"
+    },
+    "Request": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "type": "object"
+        },
+        "cmd": {
+          "enum": [
+            "ping",
+            "sign_request",
+            "verify_request",
+            "sync_chain",
+            "set_weights"
+          ]
+        },
+        "id": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "v": {
+          "const": 1
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "cmd",
+        "args"
+      ],
+      "type": "object"
+    },
+    "Response": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Success"
+        },
+        {
+          "$ref": "#/$defs/Failure"
+        }
+      ]
+    },
+    "SetWeightsArgs": {
+      "additionalProperties": false,
+      "properties": {
+        "netuid": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uids": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "version_key": {
+          "type": "integer"
+        },
+        "weights": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "netuid",
+        "uids",
+        "weights",
+        "version_key"
+      ],
+      "type": "object"
+    },
+    "SetWeightsResult": {
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ok",
+        "block"
+      ],
+      "type": "object"
+    },
+    "SignRequestArgs": {
+      "additionalProperties": false,
+      "properties": {
+        "body_b64": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "receiver_ss58": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "target",
+        "body_b64",
+        "receiver_ss58"
+      ],
+      "type": "object"
+    },
+    "SignRequestResult": {
+      "additionalProperties": false,
+      "properties": {
+        "headers": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "headers"
+      ],
+      "type": "object"
+    },
+    "Success": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ok": {
+          "const": true
+        },
+        "result": {
+          "type": "object"
+        },
+        "v": {
+          "const": 1
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "ok",
+        "result"
+      ],
+      "type": "object"
+    },
+    "SyncChainArgs": {
+      "additionalProperties": false,
+      "properties": {
+        "block_hashes": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "netuid": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "trust_metagraph_senders": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "netuid",
+        "block_hashes",
+        "trust_metagraph_senders"
+      ],
+      "type": "object"
+    },
+    "SyncChainResult": {
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "type": "integer"
+        },
+        "block_hashes": {
+          "type": "object"
+        },
+        "blocks_since_last_weights": {
+          "type": "object"
+        },
+        "finalized_block": {
+          "type": "integer"
+        },
+        "hyperparameters": {
+          "$ref": "#/$defs/Hyperparameters"
+        },
+        "neurons": {
+          "items": {
+            "$ref": "#/$defs/Neuron"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "block",
+        "finalized_block",
+        "block_hashes",
+        "neurons",
+        "hyperparameters",
+        "blocks_since_last_weights"
+      ],
+      "type": "object"
+    },
+    "VerifyRequestArgs": {
+      "additionalProperties": false,
+      "properties": {
+        "body_b64": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "object"
+        },
+        "method": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "target",
+        "headers",
+        "body_b64"
+      ],
+      "type": "object"
+    },
+    "VerifyRequestResult": {
+      "additionalProperties": false,
+      "properties": {
+        "hotkey_ss58": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hotkey_ss58"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/maziazi-labs/tera-subnet/blob/main/docs/reference/sidecar-protocol.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The five commands of the sidecar protocol (Dokumentasi.md section 5.6).",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Request"
+    },
+    {
+      "$ref": "#/$defs/Response"
+    }
+  ],
+  "title": "tera sidecar protocol"
+}

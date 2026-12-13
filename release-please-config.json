@@ -16,9 +16,9 @@
       "jsonpath": "$.workspace.package.version"
     },
     {
-      "type": "json",
-      "path": "web/package.json",
-      "jsonpath": "$.version"
+      "type": "toml",
+      "path": "sidecar/pyproject.toml",
+      "jsonpath": "$.project.version"
     }
   ]
 }

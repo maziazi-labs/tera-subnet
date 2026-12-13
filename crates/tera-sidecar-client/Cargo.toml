@@ -1,6 +1,6 @@
 [package]
 name = "tera-sidecar-client"
-description = "Spawns and supervises the Python sidecar and speaks JSON lines to it over a Unix socket."
+description = "The Rust client of the sidecar: the transport, the protocol, and the fake."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,18 @@ license.workspace = true
 repository.workspace = true
 publish = false
 readme = "README.md"
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+http = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1.54", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1.54", features = ["io-util", "macros", "net", "process", "rt", "rt-multi-thread", "sync", "time"] }
 
 [lints]
 workspace = true
