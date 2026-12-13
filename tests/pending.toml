@@ -45,12 +45,6 @@
 "adversarial_sim::s1_empty_anchor_result_redraws_parameters" = "T-14"
 
 # S2, the index spammer (CM-09, CM-12).
-"adversarial_sim::s2_ratio_above_one_zeroes_gate" = "T-09"
-"adversarial_sim::s2_soft_penalty_matches_golden" = "T-09"
-"adversarial_sim::s2_capped_spammer_loses_to_compact_honest" = "T-09"
-"adversarial_sim::s2_no_new_index_means_ratio_zero" = "T-09"
-"adversarial_sim::s2_more_than_three_indexes_rejected_before_sandbox" = "T-12"
-"adversarial_sim::s2_index_on_unreferenced_table_rejected" = "T-12"
 
 # S3, the copycat (CM-10, CM-13).
 "adversarial_sim::s3_cosmetic_changes_same_canonical_hash" = "T-13"
