@@ -279,7 +279,11 @@ jobs:
     uses: maziazi-labs/ci-templates/.github/workflows/cd-versioning.yml@v1.5.0
     with:
       use-self-hosted: false
-      release-type: simple
+      # Empty on purpose: a non-empty `release-type` makes release-please build its configuration
+      # from the action inputs and ignore `release-please-config.json` (release-please-action v5,
+      # `loadOrBuildManifest`), which drops the `extra-files` and the `release-as`: the defect of
+      # run 49100986034 and pull request #66.
+      release-type: ""
     secrets: inherit
     permissions:
       contents: write
