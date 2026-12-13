@@ -90,6 +90,8 @@ export function NetworkPanelView({ state, snapshot }: NetworkPanelViewProps) {
         </p>
       ) : null}
 
+      {isLoading ? <p className="sr-only">Loading the values of the chain.</p> : null}
+
       <dl
         className="mt-8 grid gap-6 md:grid-cols-2"
         aria-busy={isLoading ? 'true' : 'false'}
