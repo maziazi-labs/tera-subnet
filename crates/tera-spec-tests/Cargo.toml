@@ -10,11 +10,15 @@ publish = false
 readme = "README.md"
 
 [dependencies]
+# The default features of rusqlite pull hashlink, hashbrown, and foldhash, and foldhash
+# carries the Zlib licence, which `deny.toml` does not allow. The executor double needs
+# none of them, so the default features stay off.
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 serde_json = "1"
-toml = "1"
-
-[dev-dependencies]
+# The comparison of the doubles uses the row cap of the scoring engine, so the crate is a
+# normal dependency of the library and not only a dev-dependency of the tests.
 tera-scoring = { path = "../tera-scoring" }
+toml = "1"
 
 [lints]
 workspace = true

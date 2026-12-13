@@ -1,10 +1,22 @@
 {
   "schema_version": 1,
-  "algorithm": "seed32 = BLAKE2b-256(tag || seed32raw || task_id utf8 || set_index u32 big-endian); SplitMix64 state = first 8 bytes of seed32 (big-endian); below(n) = rejection sampling on x < 2^64 - (2^64 mod n), result x mod n; every call consumes at least one draw",
+  "algorithm": "a 16-byte chain seed becomes the 32-byte seed32raw through BLAKE2b-256('pgfin/seed/v1' || seed16); seed32 = BLAKE2b-256(tag || seed32raw || task_id utf8 || set_index u32 big-endian); SplitMix64 state = first 8 bytes of seed32 (big-endian); below(n) = rejection sampling on x < 2^64 - (2^64 mod n), result x mod n; every call consumes at least one draw; the chain_seed of a seed_expansion row is the first 16 bytes of the seed of that row, and the seed32raw of the row is the expansion of that chain_seed",
   "seeds": {
     "A": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
     "B": "b39c4921cb4b128206bae0b9ee5fc1e78f5e1031d1efeba80ad3577d6e9f9347"
   },
+  "seed_expansion": [
+    {
+      "seed": "A",
+      "chain_seed": "000102030405060708090a0b0c0d0e0f",
+      "seed32raw": "a6249ea869962cd3ef8cbd79a8e68d8b4948ed8796f51535ec167059f6464ffc"
+    },
+    {
+      "seed": "B",
+      "chain_seed": "b39c4921cb4b128206bae0b9ee5fc1e7",
+      "seed32raw": "5fb8ad30a67532379ebb8393edf1ed0054dd61c30b101a7238362751c079bb31"
+    }
+  ],
   "splitmix64_raw": [
     {
       "state": "0x0000000000000000",
@@ -66,6 +78,102 @@
       "set_index": 3,
       "seed32": "48ff446627164f1033b42f8fe904aa0cd01787ef79cabd9a956f83e84ad5feea",
       "initial_state": "0x48ff446627164f10"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "tpch_q18_large_volume",
+      "set_index": 4,
+      "seed32": "d4b41845dcd77010a23f1d0424071245ef7e1cd4bc7db52bce543ca3ec4444b0",
+      "initial_state": "0xd4b41845dcd77010"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "tpch_q18_large_volume",
+      "set_index": 5,
+      "seed32": "05d034dfcbd6cca20102c8adf444263e9bb83258f3612b8a40c340a0fafa5264",
+      "initial_state": "0x05d034dfcbd6cca2"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "tpch_q18_large_volume",
+      "set_index": 6,
+      "seed32": "ac752a5be7527ad726aa47e5c60a3c1182748068c33ea61f8723ac83135e2318",
+      "initial_state": "0xac752a5be7527ad7"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "tpch_q18_large_volume",
+      "set_index": 7,
+      "seed32": "56bed0d33ea861adbf47758edac4df72de91a9f795a88a8a7a9ccea247c4b67a",
+      "initial_state": "0x56bed0d33ea861ad"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "oss_django_orm_pagination",
+      "set_index": 4,
+      "seed32": "35883ee451805fdbad881c53e933c7d5b76276bb2fb34e7a269e2ca3dc865de6",
+      "initial_state": "0x35883ee451805fdb"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "oss_django_orm_pagination",
+      "set_index": 5,
+      "seed32": "6e810472c836c90299e5eedfaf26b5b11cdbf3a2be12cbfaba9ec17c5a812a0a",
+      "initial_state": "0x6e810472c836c902"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "oss_django_orm_pagination",
+      "set_index": 6,
+      "seed32": "3724e02bc3e6093f2ce3999e239f4fac546263767830bed3f38f89351e0ea5f4",
+      "initial_state": "0x3724e02bc3e6093f"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "oss_django_orm_pagination",
+      "set_index": 7,
+      "seed32": "12c0c41d7a396d252ed8f03d0259ae6188a99dbdd95ce2ce0fb8ad9585b710c2",
+      "initial_state": "0x12c0c41d7a396d25"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "vector_all_kinds",
+      "set_index": 4,
+      "seed32": "059860068c1478f5f2f009ae497e719cd61532e84dff4a0bd0f19aaa7b440eb1",
+      "initial_state": "0x059860068c1478f5"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "vector_all_kinds",
+      "set_index": 5,
+      "seed32": "f38367833b41229a708f32d8a8aa99a71f412ead0f366cac5237bd2b06feb5d8",
+      "initial_state": "0xf38367833b41229a"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "vector_all_kinds",
+      "set_index": 6,
+      "seed32": "c8a5d4ad2d6d7aa53a3bd1b4592780391b3346344d823067e0cc8b62babd6da6",
+      "initial_state": "0xc8a5d4ad2d6d7aa5"
+    },
+    {
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "task_id": "vector_all_kinds",
+      "set_index": 7,
+      "seed32": "10e8cdec20c88450815d55cbe8fdd186c22c23e8f64c5fef193f8670d16a8afa",
+      "initial_state": "0x10e8cdec20c88450"
     }
   ],
   "below": [
@@ -302,6 +410,46 @@
       }
     },
     {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 4,
+      "values": {
+        "qty": 284,
+        "order_date": "1993-05-03"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 5,
+      "values": {
+        "qty": 280,
+        "order_date": "1992-04-21"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 6,
+      "values": {
+        "qty": 270,
+        "order_date": "1992-11-29"
+      }
+    },
+    {
+      "task_id": "tpch_q18_large_volume",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 7,
+      "values": {
+        "qty": 268,
+        "order_date": "1993-12-14"
+      }
+    },
+    {
       "task_id": "oss_django_orm_pagination",
       "tag": "pgfin/public/v1",
       "seed": "B",
@@ -379,6 +527,46 @@
       "values": {
         "tenant": 101,
         "offset": 3350
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 4,
+      "values": {
+        "tenant": 317,
+        "offset": 5800
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 5,
+      "values": {
+        "tenant": 538,
+        "offset": 19200
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 6,
+      "values": {
+        "tenant": 422,
+        "offset": 18650
+      }
+    },
+    {
+      "task_id": "oss_django_orm_pagination",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 7,
+      "values": {
+        "tenant": 760,
+        "offset": 16600
       }
     },
     {
@@ -507,6 +695,70 @@
           "2026-04-05"
         ],
         "pat": "%green-a%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 4,
+      "values": {
+        "country": "id",
+        "n": 2269681498,
+        "day": "2026-08-10",
+        "win": [
+          "2026-01-01",
+          "2026-02-10"
+        ],
+        "pat": "%blue-c%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 5,
+      "values": {
+        "country": "jp",
+        "n": 4110649778,
+        "day": "2026-11-02",
+        "win": [
+          "2026-03-13",
+          "2026-05-06"
+        ],
+        "pat": "%red-d%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 6,
+      "values": {
+        "country": "fr",
+        "n": 1625397982,
+        "day": "2026-05-17",
+        "win": [
+          "2026-10-18",
+          "2026-11-18"
+        ],
+        "pat": "%red-b%"
+      }
+    },
+    {
+      "task_id": "vector_all_kinds",
+      "tag": "pgfin/hidden/v1",
+      "seed": "A",
+      "set_index": 7,
+      "values": {
+        "country": "us",
+        "n": 1302357450,
+        "day": "2026-06-26",
+        "win": [
+          "2026-11-03",
+          "2026-11-10"
+        ],
+        "pat": "%green-c%"
       }
     }
   ]

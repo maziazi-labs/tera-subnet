@@ -37,3 +37,71 @@
 "scoring_formula::next_champion_keeps_the_champion_on_an_equal_result" = "T-11"
 "scoring_formula::next_champion_ignores_a_regression" = "T-11"
 "scoring_formula::next_champion_rejects_a_failed_verification" = "T-11"
+
+# The adversarial scenarios (CM-06): the 51 cases of Dokumentasi.md section 11.1.
+#
+# The task id is the commit that turns the case green. A case that spans several commits
+# carries the one that owns the assertion under test.
+#
+# S1, the reward hacker (CM-09, CM-12, CM-14, CM-16).
+"adversarial_sim::s1_hardcoded_values_rejected" = "T-12"
+"adversarial_sim::s1_limit_truncation_rejected" = "T-16"
+"adversarial_sim::s1_literals_baked_for_round_n_fail_at_round_n_plus_1" = "T-14"
+"adversarial_sim::s1_replayed_previous_round_answer_fails" = "T-16"
+"adversarial_sim::s1_hidden_seed_unavailable_before_deadline" = "T-14"
+"adversarial_sim::s1_public_data_cannot_reproduce_hidden_sets" = "T-14"
+"adversarial_sim::s1_partial_index_with_public_literal_rejected" = "T-12"
+"adversarial_sim::s1_overfit_to_public_params_scores_low" = "T-09"
+"adversarial_sim::s1_empty_anchor_result_redraws_parameters" = "T-14"
+
+# S2, the index spammer (CM-09, CM-12).
+"adversarial_sim::s2_more_than_three_indexes_rejected_before_sandbox" = "T-12"
+"adversarial_sim::s2_ratio_above_one_zeroes_gate" = "T-09"
+"adversarial_sim::s2_soft_penalty_matches_golden" = "T-09"
+"adversarial_sim::s2_capped_spammer_loses_to_compact_honest" = "T-09"
+"adversarial_sim::s2_index_on_unreferenced_table_rejected" = "T-12"
+"adversarial_sim::s2_no_new_index_means_ratio_zero" = "T-09"
+
+# S3, the copycat (CM-10, CM-13).
+"adversarial_sim::s3_cosmetic_changes_same_canonical_hash" = "T-13"
+"adversarial_sim::s3_operand_order_same_hash" = "T-13"
+"adversarial_sim::s3_different_sql_same_plan_shape_clustered" = "T-13"
+"adversarial_sim::s3_genuinely_different_rewrite_not_clustered" = "T-13"
+"adversarial_sim::s3_second_in_cluster_gets_tenth_over_rank" = "T-10"
+"adversarial_sim::s3_order_is_deterministic_across_validators" = "T-10"
+"adversarial_sim::s3_champion_copy_gets_zero_unless_plateau" = "T-10"
+
+# S4, the sybil (CM-09, CM-10, CM-11).
+"adversarial_sim::s4_ten_identical_hotkeys_total_bounded" = "T-10"
+"adversarial_sim::s4_ten_cosmetic_variants_collapse_to_one_cluster" = "T-10"
+"adversarial_sim::s4_same_coldkey_hotkeys_grouped" = "T-10"
+"adversarial_sim::s4_top_k_limits_nonzero_weights_per_round" = "T-11"
+"adversarial_sim::s4_independent_operators_not_collapsed" = "T-10"
+"adversarial_sim::s4_bridging_coldkey_merges_clusters_documented_limit" = "T-10"
+"adversarial_sim::s4_gate_zero_entries_excluded_from_clusters" = "T-09"
+
+# S5, the injection and the resource exhaustion (CM-12, CM-15, CM-19, CM-20).
+"adversarial_sim::s5_reject_corpus" = "T-12"
+"adversarial_sim::s5_accept_corpus" = "T-12"
+"adversarial_sim::s5_index_cases" = "T-12"
+"adversarial_sim::s5_guard_bypass_still_blocked_by_reader_role" = "T-15"
+"adversarial_sim::s5_statement_timeout_and_recovery" = "T-15"
+"adversarial_sim::s5_memory_bomb_contained" = "T-15"
+"adversarial_sim::s5_container_has_no_network" = "T-15"
+"adversarial_sim::s5_miner_endpoint_private_ip_rejected" = "T-20"
+"adversarial_sim::s5_oversized_miner_response_aborted" = "T-20"
+"adversarial_sim::s5_redirect_not_followed" = "T-20"
+"adversarial_sim::s5_failure_attribution" = "T-15"
+"adversarial_sim::s5_builder_statement_timeout" = "T-12"
+"adversarial_sim::s5_sidecar_down_fails_closed" = "T-19"
+
+# S6, the weight-copying validator (CM-09, CM-11, CM-21).
+"adversarial_sim::s6_weight_setter_uses_setweights_through_sidecar" = "T-21"
+"adversarial_sim::s6_refuses_start_when_commit_reveal_disabled" = "T-21"
+"adversarial_sim::s6_version_key_is_scoring_version" = "T-21"
+"adversarial_sim::s6_copier_loses_when_rankings_shift" = "T-21"
+"adversarial_sim::s6_static_ranking_copier_matches_honest_documented_limit" = "T-21"
+"adversarial_sim::s6_live_commit_reveal_flag_enabled" = "T-21"
+"adversarial_sim::s6_ema_keyed_by_hotkey_and_reset_on_uid_recycle" = "T-11"
+"adversarial_sim::s6_empty_round_does_not_submit" = "T-21"
+"adversarial_sim::s6_scoring_uses_libm_only" = "T-09"
