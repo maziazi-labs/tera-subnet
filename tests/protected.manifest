@@ -25,15 +25,17 @@
     "crates/tera-spec-tests/src/fakes/sandbox.rs":
       "d5cfd3d9dac2e18dd70f7ae832ba0fc5e4846b725ab171debe3a56d3203b2a35",
     "crates/tera-spec-tests/src/lib.rs":
-      "4449faae0ab9f99946614a0440481898f6133e50e0fe34cba7203947e99561fa",
+      "da98631e7b5935240343efb6f536164033405f0f543c551bff26c73bc3ac6d7a",
+    "crates/tera-spec-tests/src/scoring.rs":
+      "cafc1ab92ba1d7dc8f4b20302e02298d704ffbac68253a2c4a96331594bee489",
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
-      "fa12429abb6bb5b040c4d0f1dcf14cda5ed14b1add252c445ec02b900b7ed62b",
+      "7cd1d0c337cfedd83829fd33be83d45f4b65be3f7b015cabc1ec4721931c038f",
     "crates/tera-spec-tests/tests/anonymizer.rs":
       "98cf49d3e7d1d75ef504f6dc6ce67e03217ff565fa4e70c33f6e06c8cf750b6e",
     "crates/tera-spec-tests/tests/no_legacy.rs":
       "68765b8ef0a50631a14534eaf4c8825ef70a5d907a583a0571688eba48bc6fd9",
     "crates/tera-spec-tests/tests/scoring_formula.rs":
-      "4dfc0a331446735bf99590824b6516e28b07b8601c60513423d9a362a4605b05",
+      "a63bcef236c287dfed7f8917f754685f5473a43581bd94d7f9a90b87139137f5",
     "crates/tera-spec-tests/tests/sql_guard.rs":
       "88ba71cac6609b6fc001ce49dbe2a570dec1ea9fbaea694831db910508b94ba9",
     "deny.toml":
@@ -55,7 +57,7 @@
     "tests/golden/prng_vectors.json":
       "a80a75351e6491aebd6142f6f074d7fafa72f6fd5c41fad3dee09a94e69ca2a5",
     "tests/golden/scoring_golden.json":
-      "164423feb9bb035ef2006358bfe3c6fe79a8649b27565129ddf7fdecc4ef7f0c",
+      "2debaf8ecbc1aa8d9eb8349359d6d273f6c966eda8f2aea20f5156bfa77bdb7a",
     "tests/golden/sql_attack_corpus.json":
       "1743a49be248c2aa0c2b740e6feadb231365cddd54dae14140e44eb24d2f9529",
     "xtask/src/protect.rs":

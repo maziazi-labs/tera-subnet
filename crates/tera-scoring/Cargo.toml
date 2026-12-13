@@ -9,5 +9,12 @@ repository.workspace = true
 publish = false
 readme = "README.md"
 
+[dependencies]
+# The engine computes `exp` and `pow` through `libm` only, so that every platform agrees on
+# the result of a round (Dokumentasi.md section 7.8 and case S6-i of section 11.1).
+libm = "0.2"
+# The reason of the hard cap of the index size lives in the shared types of section 5.5.
+tera-core = { path = "../tera-core" }
+
 [lints]
 workspace = true

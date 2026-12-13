@@ -1,7 +1,8 @@
 //! The constants of the scoring engine (Dokumentasi.md section 7.8).
 //!
 //! `exp` and `pow` reach the engine only through `libm`, so that every platform agrees on the
-//! result; the engine itself is built by CM-09 to CM-11.
+//! result; the gate, the penalties, and the raw score are built by CM-09, the deduplication by
+//! CM-10, and the tiering, the moving average, and the weight vector by CM-11.
 
 /// The weight of the buffer count in the raw score.
 pub const W_R: f64 = 0.75;
@@ -76,4 +77,7 @@ pub const MAX_CONCURRENT_SANDBOXES: usize = 2;
 pub const MAX_EVAL_PER_ROUND: usize = 16;
 
 /// The version of the scoring; it equals the on-chain `weights_version`.
-pub const SCORING_VERSION: u64 = 1;
+///
+/// CM-09 raised it to two with the gate, the penalties, and the raw score, so that the change
+/// of the formula reaches the validators and the owners of the subnet through the version key.
+pub const SCORING_VERSION: u64 = 2;
