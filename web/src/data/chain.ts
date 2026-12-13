@@ -91,8 +91,17 @@ export async function readSubnet(
   readonly at: string;
 }> {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const url = `${TAOSTATS_SUBNET_URL}?netuid=${netuid}`;
-  const response = await fetchImpl(url, { headers: { Accept: 'application/json' } });
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    throw new Error(`the Taostats API did not answer: ${(error as Error).message}`);
+  }
   if (!response.ok) {
     throw new Error(`the Taostats API answered ${response.status}`);
   }
