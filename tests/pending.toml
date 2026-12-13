@@ -14,21 +14,6 @@
 "scoring_formula::champion_copy_gets_no_deduplication" = "T-10"
 "scoring_formula::cluster_closure_merges_by_coldkey" = "T-10"
 
-# The tiering, the exponential moving average, the weight vector, and the champion (CM-11).
-"scoring_formula::tier_weights_sum_to_one_and_hold_the_golden" = "T-11"
-"scoring_formula::tier_weights_keep_at_most_k_entries" = "T-11"
-"scoring_formula::tier_weights_filter_below_theta" = "T-11"
-"scoring_formula::ema_update_reaches_a_fixed_point" = "T-11"
-"scoring_formula::ema_update_leaves_untouched_hotkeys_alone" = "T-11"
-"scoring_formula::ema_update_handles_the_eta_edges" = "T-11"
-"scoring_formula::weight_vector_honours_the_floor" = "T-11"
-"scoring_formula::weight_vector_honours_the_entry_cap" = "T-11"
-"scoring_formula::weight_vector_fills_the_minimum" = "T-11"
-"scoring_formula::next_champion_keeps_the_champion_below_two_percent" = "T-11"
-"scoring_formula::next_champion_keeps_the_champion_on_an_equal_result" = "T-11"
-"scoring_formula::next_champion_ignores_a_regression" = "T-11"
-"scoring_formula::next_champion_rejects_a_failed_verification" = "T-11"
-
 # The adversarial scenarios (CM-06): the 51 cases of Dokumentasi.md section 11.1.
 #
 # The task id is the commit that turns the case green. A case that spans several commits
@@ -47,9 +32,6 @@
 # S2, the index spammer (CM-09, CM-12).
 
 # S3, the copycat (CM-10, CM-13).
-
-# S4, the sybil (CM-09, CM-10, CM-11).
-"adversarial_sim::s4_top_k_limits_nonzero_weights_per_round" = "T-11"
 
 # S5, the injection and the resource exhaustion (CM-12, CM-15, CM-19, CM-20).
 "adversarial_sim::s5_guard_bypass_still_blocked_by_reader_role" = "T-15"
@@ -70,7 +52,6 @@
 "adversarial_sim::s6_copier_loses_when_rankings_shift" = "T-21"
 "adversarial_sim::s6_static_ranking_copier_matches_honest_documented_limit" = "T-21"
 "adversarial_sim::s6_live_commit_reveal_flag_enabled" = "T-21"
-"adversarial_sim::s6_ema_keyed_by_hotkey_and_reset_on_uid_recycle" = "T-11"
 "adversarial_sim::s6_empty_round_does_not_submit" = "T-21"
 
 # The index rules of the guard and the coverage of the corpus (CM-12).

@@ -2,15 +2,20 @@
 //! (Dokumentasi.md sections 11.2 and 7).
 //!
 //! The tests of the raw score, of the penalties, and of the boundaries run their body since
-//! CM-09 built the gate, the penalties, and the raw score. The tests of the deduplication, of
-//! the tiering, and of the champion are still pending, because the engine is built by CM-09 to
-//! CM-11. The body of a pending test panics until the engine lands; the macro of the crate
-//! turns that into a pass and fails the run when a pending test starts to pass, so that the
-//! line in `tests/pending.toml` goes in the same pull request as the feature (section 12.3).
+//! CM-09 built the gate, the penalties, and the raw score. The tests of the tiering, of the
+//! moving average, of the weight vector, and of the champion run their body since CM-11 built
+//! them; the tests of the deduplication are still pending. The body of a pending test panics
+//! until the engine lands; the macro of the crate turns that into a pass and fails the run when
+//! a pending test starts to pass, so that the line in `tests/pending.toml` goes in the same
+//! pull request as the feature (section 12.3).
 //!
 //! The golden values are read from `tests/golden/scoring_golden.json` and never written as
 //! literals in the tests.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use tera_core::types::{Champion, EvalResult, Measurement, MinerIdentity, ScoredEntry};
+use tera_core::wire::Solution;
 use tera_spec_tests::scoring::{L0, score_of, scoring_golden, sorted_values, tolerance};
 use tera_spec_tests::spec_test;
 
@@ -423,70 +428,410 @@ spec_test!(cluster_closure_merges_by_coldkey, {
 });
 
 spec_test!(tier_weights_sum_to_one_and_hold_the_golden, {
-    todo!(
-        "tera_scoring::tier_weights (CM-11): the weights of a tier sum to one and hold the golden values of the top_k of the golden file with n = 20"
+    let golden = scoring_golden();
+    let tolerance = golden["tolerance"]
+        .as_f64()
+        .expect("the golden file holds the tolerance");
+    let weights = &golden["weights"];
+    let n = usize::try_from(
+        weights["n_ranked"]
+            .as_u64()
+            .expect("the golden file holds the number of ranked miners"),
+    )
+    .expect("the number of ranked miners fits");
+    let scores: BTreeMap<String, f64> = weights["s"]
+        .as_array()
+        .expect("the golden file holds the scores of the round")
+        .iter()
+        .enumerate()
+        .map(|(index, score)| {
+            (
+                format!("hotkey-{index}"),
+                score.as_f64().expect("the golden file holds a score"),
+            )
+        })
+        .collect();
+
+    let out = tera_scoring::tier_weights(&scores, n);
+    let expected = weights["w"]
+        .as_array()
+        .expect("the golden file holds the weights of the round");
+    assert_eq!(
+        out.len(),
+        expected.len(),
+        "the round keeps the entries of the golden file"
     );
+    let total: f64 = out.values().sum();
+    assert!(
+        (total - 1.0).abs() <= tolerance,
+        "the weights of the tier sum to {total}"
+    );
+    for (actual, expected) in out.values().zip(expected) {
+        let expected = expected.as_f64().expect("the golden file holds a weight");
+        assert!(
+            (actual - expected).abs() <= tolerance,
+            "the weight {actual} is not the golden value {expected}"
+        );
+    }
 });
 
 spec_test!(tier_weights_keep_at_most_k_entries, {
-    todo!("tera_scoring::tier_weights (CM-11): at most K = ceil(0.15 * n) entries are kept");
+    let golden = scoring_golden();
+    let table = golden["top_k"]["n_to_k"]
+        .as_object()
+        .expect("the golden file holds the count of the top entries");
+    for (n, k) in table {
+        let n: usize = n.parse().expect("the key of the table is a number");
+        let k = usize::try_from(k.as_u64().expect("the table holds the count"))
+            .expect("the count fits");
+        let scores: BTreeMap<String, f64> = (0..n)
+            .map(|index| (format!("hotkey-{index:03}"), 0.5))
+            .collect();
+        let out = tera_scoring::tier_weights(&scores, n);
+        assert_eq!(out.len(), k, "n = {n} keeps K = {k} entries");
+        assert!(
+            out.values().all(|weight| *weight > 0.0),
+            "the kept entries have a positive weight"
+        );
+        let total: f64 = out.values().sum();
+        assert!(
+            (total - 1.0).abs() <= tolerance(),
+            "the weights of n = {n} sum to {total}"
+        );
+    }
 });
 
 spec_test!(tier_weights_filter_below_theta, {
-    todo!(
-        "tera_scoring::tier_weights (CM-11): an entry with a score of or below THETA is not eligible"
+    let theta = tera_scoring::constants::THETA;
+    let scores = BTreeMap::from([
+        ("above".to_string(), theta + 0.01),
+        ("equal".to_string(), theta),
+        ("below".to_string(), theta - 0.01),
+    ]);
+    let out = tera_scoring::tier_weights(&scores, 20);
+    assert_eq!(out.len(), 1, "only the score above THETA is eligible");
+    assert!(out.contains_key("above"), "the eligible hotkey is kept");
+    assert!(
+        (out["above"] - 1.0).abs() <= tolerance(),
+        "the single eligible hotkey holds the whole weight"
     );
 });
 
 spec_test!(ema_update_reaches_a_fixed_point, {
-    todo!("tera_scoring::ema_update (CM-11): the same entries every round reach a fixed point");
+    let golden = scoring_golden();
+    let tolerance = golden["tolerance"]
+        .as_f64()
+        .expect("the golden file holds the tolerance");
+    let ema = &golden["ema"];
+    let eta = ema["eta"].as_f64().expect("the golden file holds ETA");
+    let round = &ema["rounds"][0];
+    let weights = table_of(&round["w"]);
+    let touched = set_of(&round["evaluated"]);
+
+    let mut state = BTreeMap::new();
+    for _ in 0..200 {
+        state = tera_scoring::ema_update(&state, &weights, eta, &touched);
+    }
+    let settled = tera_scoring::ema_update(&state, &weights, eta, &touched);
+    assert_eq!(state.len(), touched.len(), "every touched hotkey is held");
+    for (hotkey, value) in &state {
+        let expected = weights.get(hotkey).copied().unwrap_or(0.0);
+        assert!(
+            (value - expected).abs() <= tolerance,
+            "the hotkey {hotkey} settles at {value}, the weight is {expected}"
+        );
+        assert!(
+            (settled[hotkey] - value).abs() <= f64::EPSILON,
+            "the hotkey {hotkey} still moves after the fixed point"
+        );
+    }
 });
 
 spec_test!(ema_update_leaves_untouched_hotkeys_alone, {
-    todo!(
-        "tera_scoring::ema_update (CM-11): a hotkey that is not in the update keeps its weight, and an entry with a weight of zero decays"
+    let golden = scoring_golden();
+    let tolerance = golden["tolerance"]
+        .as_f64()
+        .expect("the golden file holds the tolerance");
+    let ema = &golden["ema"];
+    let eta = ema["eta"].as_f64().expect("the golden file holds ETA");
+    let rounds = ema["rounds"]
+        .as_array()
+        .expect("the golden file holds the rounds");
+    let previous = table_of(&rounds[1]["ema"]);
+    let weights = table_of(&rounds[2]["w"]);
+    let touched = set_of(&rounds[2]["evaluated"]);
+    let expected = table_of(&rounds[2]["ema"]);
+
+    let out = tera_scoring::ema_update(&previous, &weights, eta, &touched);
+    assert_eq!(out.len(), expected.len(), "the update keeps the hotkeys");
+    for (hotkey, value) in &expected {
+        let actual = out[hotkey];
+        assert!(
+            (actual - value).abs() <= tolerance,
+            "the hotkey {hotkey} holds {actual}, the golden file holds {value}"
+        );
+    }
+    assert!(
+        out["B"] < previous["B"],
+        "the evaluated hotkey without a weight decays"
+    );
+    assert_eq!(
+        out["C"], previous["C"],
+        "the hotkey that was not evaluated keeps its weight"
     );
 });
 
 spec_test!(ema_update_handles_the_eta_edges, {
-    todo!(
-        "tera_scoring::ema_update (CM-11): the edges of ETA, a weight of zero decays the old one and a weight of one replaces it"
+    let previous = BTreeMap::from([("decays".to_string(), 0.5), ("replaced".to_string(), 0.25)]);
+    let weights = BTreeMap::from([("replaced".to_string(), 1.0)]);
+    let touched = BTreeSet::from(["decays".to_string(), "replaced".to_string()]);
+
+    let unchanged = tera_scoring::ema_update(&previous, &weights, 0.0, &touched);
+    assert_eq!(unchanged, previous, "ETA of zero leaves the average alone");
+
+    let replaced = tera_scoring::ema_update(&previous, &weights, 1.0, &touched);
+    assert_eq!(replaced["decays"], 0.0, "a weight of zero decays to zero");
+    assert_eq!(
+        replaced["replaced"], 1.0,
+        "ETA of one replaces the average with the weight"
+    );
+
+    let halfway = tera_scoring::ema_update(&previous, &weights, 0.5, &touched);
+    assert_eq!(halfway["decays"], 0.25, "half of the old weight is kept");
+    assert_eq!(
+        halfway["replaced"], 0.625,
+        "the weight and the old average meet halfway"
     );
 });
 
 spec_test!(weight_vector_honours_the_floor, {
-    todo!("tera_scoring::weight_vector (CM-11): an entry below W_FLOOR is left out");
+    let floor = tera_scoring::constants::W_FLOOR;
+    let w = BTreeMap::from([
+        ("above".to_string(), 2.0 * floor),
+        ("at".to_string(), floor),
+        ("below".to_string(), floor / 2.0),
+        ("zero".to_string(), 0.0),
+    ]);
+    let out = tera_scoring::weight_vector(&w, 0);
+    assert!(
+        out.contains_key("above"),
+        "the weight above the floor is kept"
+    );
+    assert!(out.contains_key("at"), "the weight at the floor is kept");
+    assert!(
+        !out.contains_key("below"),
+        "the weight below the floor is left out"
+    );
+    assert!(!out.contains_key("zero"), "a zero weight is left out");
+    let total: f64 = out.values().sum();
+    assert!(
+        (total - 1.0).abs() <= tolerance(),
+        "the vector sums to {total}"
+    );
+    assert!(
+        (out["above"] - 2.0 * out["at"]).abs() <= tolerance(),
+        "the vector keeps the shares of the weights"
+    );
 });
 
 spec_test!(weight_vector_honours_the_entry_cap, {
-    todo!("tera_scoring::weight_vector (CM-11): at most MAX_WEIGHT_ENTRIES entries are submitted");
+    let entries: BTreeMap<String, f64> = (0..100)
+        .map(|index| (format!("hotkey-{index:03}"), 0.01))
+        .collect();
+    let out = tera_scoring::weight_vector(&entries, 0);
+    let cap = tera_scoring::constants::MAX_WEIGHT_ENTRIES;
+    assert_eq!(out.len(), cap, "the vector holds at most {cap} entries");
+    let total: f64 = out.values().sum();
+    assert!(
+        (total - 1.0).abs() <= tolerance(),
+        "the vector sums to {total}"
+    );
+    for index in 0..cap {
+        assert!(
+            out.contains_key(&format!("hotkey-{index:03}")),
+            "the tie keeps the first hotkeys"
+        );
+    }
 });
 
 spec_test!(weight_vector_fills_the_minimum, {
-    todo!("tera_scoring::weight_vector (CM-11): the vector grows to min_allowed_weights entries");
+    let w = BTreeMap::from([
+        ("high".to_string(), 0.1),
+        ("low-a".to_string(), 0.0009),
+        ("low-b".to_string(), 0.0008),
+        ("low-c".to_string(), 0.0007),
+        ("zero".to_string(), 0.0),
+    ]);
+    let out = tera_scoring::weight_vector(&w, 3);
+    assert_eq!(out.len(), 3, "the vector grows to the minimum of three");
+    assert!(
+        out.contains_key("high"),
+        "the weight above the floor is kept"
+    );
+    assert!(
+        out.contains_key("low-a") && out.contains_key("low-b"),
+        "the next largest positive weights fill the vector"
+    );
+    assert!(
+        !out.contains_key("low-c") && !out.contains_key("zero"),
+        "the vector stops at the minimum"
+    );
+    let total: f64 = out.values().sum();
+    assert!(
+        (total - 1.0).abs() <= tolerance(),
+        "the vector sums to {total}"
+    );
 });
 
 spec_test!(next_champion_keeps_the_champion_below_two_percent, {
-    todo!("tera_scoring::next_champion (CM-11): a gain below RATCHET_MIN_GAIN keeps the champion");
+    let current = champion(1000);
+    let entries = [measured_entry("hotkey-a", 985, true)];
+    let out = tera_scoring::next_champion(Some(&current), &entries, Some(1000), 7)
+        .expect("a champion stays");
+    assert_eq!(
+        out.r, current.r,
+        "a gain below two percent keeps the champion"
+    );
+    assert_eq!(out.solution, current.solution, "the statement is unchanged");
+    assert_eq!(
+        out.round_id, current.round_id,
+        "the round of the champion stays"
+    );
+    assert_eq!(
+        out.rounds_unchanged,
+        current.rounds_unchanged + 1,
+        "the rounds without a change are counted"
+    );
+
+    let entries = [measured_entry("hotkey-b", 980, true)];
+    let out = tera_scoring::next_champion(Some(&current), &entries, Some(1000), 8)
+        .expect("a champion is chosen");
+    assert_eq!(out.r, 980, "a gain of two percent replaces the champion");
+    assert_eq!(out.round_id, 8, "the new champion carries the round");
+    assert_eq!(out.rounds_unchanged, 0, "a change resets the counter");
 });
 
 spec_test!(next_champion_keeps_the_champion_on_an_equal_result, {
-    todo!(
-        "tera_scoring::next_champion (CM-11): an entry with the same R as the champion does not replace it"
+    let current = champion(1000);
+    let entries = [measured_entry("hotkey-a", current.r, true)];
+    let out = tera_scoring::next_champion(Some(&current), &entries, Some(current.r), 9)
+        .expect("a champion stays");
+    assert_eq!(out.r, current.r, "an equal result keeps the champion");
+    assert_eq!(out.solution, current.solution, "the statement is unchanged");
+    assert_eq!(
+        out.rounds_unchanged,
+        current.rounds_unchanged + 1,
+        "the rounds without a change are counted"
     );
 });
 
 spec_test!(next_champion_ignores_a_regression, {
-    todo!(
-        "tera_scoring::next_champion (CM-11): an entry with a worse R never becomes the champion"
+    let current = champion(1000);
+    let entries = [measured_entry("hotkey-a", 1100, true)];
+    let out = tera_scoring::next_champion(Some(&current), &entries, Some(current.r), 10)
+        .expect("a champion stays");
+    assert_eq!(
+        out.r, current.r,
+        "a worse result never becomes the champion"
+    );
+    assert_eq!(out.solution, current.solution, "the statement is unchanged");
+    assert_eq!(
+        out.rounds_unchanged,
+        current.rounds_unchanged + 1,
+        "the rounds without a change are counted"
     );
 });
 
 spec_test!(next_champion_rejects_a_failed_verification, {
-    todo!(
-        "tera_scoring::next_champion (CM-11): an entry that fails the verify sets never becomes the champion"
+    let current = champion(1000);
+    let entries = [measured_entry("hotkey-a", 900, false)];
+    let out = tera_scoring::next_champion(Some(&current), &entries, Some(current.r), 11)
+        .expect("a champion stays");
+    assert_eq!(
+        out.r, current.r,
+        "an entry that fails the verify sets never becomes the champion"
+    );
+    assert_eq!(out.solution, current.solution, "the statement is unchanged");
+    assert_eq!(
+        out.rounds_unchanged,
+        current.rounds_unchanged + 1,
+        "the rounds without a change are counted"
     );
 });
+
+/// The champion of the task of the tests.
+fn champion(r: u64) -> Champion {
+    Champion {
+        task_id: "task".to_string(),
+        solution: Solution {
+            rewritten_sql: "SELECT 1".to_string(),
+            new_indexes: Vec::new(),
+        },
+        r,
+        round_id: 1,
+        rounds_unchanged: 0,
+    }
+}
+
+/// One scored entry with a measurement of `r` buffers and a statement of its own.
+fn measured_entry(hotkey: &str, r: u64, verified: bool) -> ScoredEntry {
+    ScoredEntry {
+        result: EvalResult {
+            miner: MinerIdentity {
+                uid: 1,
+                hotkey: hotkey.to_string(),
+                coldkey: "coldkey".to_string(),
+            },
+            reject_reason: None,
+            solution: Some(Solution {
+                rewritten_sql: format!("SELECT {r}"),
+                new_indexes: Vec::new(),
+            }),
+            canonical_hash: None,
+            node_count: Some(1),
+            measurement: Some(Measurement {
+                r,
+                c: 1.0,
+                per_set: Vec::new(),
+                plan_shape_hash: "hash".to_string(),
+                new_index_bytes: 0,
+                base_table_bytes: 0,
+                index_ratio: 0.0,
+                wall_ms: 0.0,
+            }),
+        },
+        gate_ok: true,
+        i: 1.0,
+        d: 1.0,
+        e: 1.0,
+        verified,
+    }
+}
+
+/// The values of one table of the golden file, keyed by hotkey.
+fn table_of(value: &serde_json::Value) -> BTreeMap<String, f64> {
+    value
+        .as_object()
+        .expect("the golden file holds a table")
+        .iter()
+        .map(|(key, value)| {
+            (
+                key.clone(),
+                value.as_f64().expect("the table holds a number"),
+            )
+        })
+        .collect()
+}
+
+/// The hotkeys of one list of the golden file.
+fn set_of(value: &serde_json::Value) -> BTreeSet<String> {
+    value
+        .as_array()
+        .expect("the golden file holds a list")
+        .iter()
+        .map(|value| value.as_str().expect("the list holds a hotkey").to_string())
+        .collect()
+}
 
 /// The scoring version of the constants has to be the version of the golden file, so that a
 /// change of the scoring goes through the unlock path of section 12.2 (rules V-7 and V-8).
