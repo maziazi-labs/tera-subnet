@@ -349,6 +349,11 @@ version = "0.0.0"
 [[package]]
 name = "tera-spec-tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tera-scoring",
+ "toml",
+]
 
 [[package]]
 name = "tera-sql"
