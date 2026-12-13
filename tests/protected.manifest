@@ -31,13 +31,13 @@
     "crates/tera-spec-tests/src/scoring.rs":
       "cafc1ab92ba1d7dc8f4b20302e02298d704ffbac68253a2c4a96331594bee489",
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
-      "82c9dcd0066c6ee31e549312a5d548fb9c33ad8ee15cb36364d7f98afc9888c9",
+      "e301dad704f526a0d5cea442a4337fe53da38a22968c649a1aa3a2290ade07e2",
     "crates/tera-spec-tests/tests/anonymizer.rs":
       "98cf49d3e7d1d75ef504f6dc6ce67e03217ff565fa4e70c33f6e06c8cf750b6e",
     "crates/tera-spec-tests/tests/no_legacy.rs":
       "68765b8ef0a50631a14534eaf4c8825ef70a5d907a583a0571688eba48bc6fd9",
     "crates/tera-spec-tests/tests/scoring_formula.rs":
-      "a63bcef236c287dfed7f8917f754685f5473a43581bd94d7f9a90b87139137f5",
+      "e2b8cc56a0f603791aed6ea64fdadab0ba7f0070ce920c07271b057cbfc2f0bf",
     "crates/tera-spec-tests/tests/sql_guard.rs":
       "8f5aba64341aaf19039d27f93e53cb4e0410b6aaa60c16eafd17c13c417eac28",
     "deny.toml":

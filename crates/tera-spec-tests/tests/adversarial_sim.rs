@@ -12,7 +12,7 @@
 //! The corpus cases of `tests/golden/sql_attack_corpus.json` and the parameter vectors of
 //! `tests/golden/prng_vectors.json` are read from the files, never written as literals.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use tera_core::error::RejectReason;
 use tera_core::wire::{
@@ -844,9 +844,18 @@ spec_test!(s4_same_coldkey_hotkeys_grouped, {
 });
 
 spec_test!(s4_top_k_limits_nonzero_weights_per_round, {
-    todo!(
-        "tera_scoring::tier_weights (CM-11): n = 56 gives K = 9 and n = 20 gives K = 3, and at most K entries have a non-zero weight in a round"
-    );
+    for (n, k) in [(56usize, 9usize), (20, 3)] {
+        let scores: BTreeMap<String, f64> = (0..n)
+            .map(|index| (format!("hotkey-{index:03}"), 0.5))
+            .collect();
+        let out = tera_scoring::tier_weights(&scores, n);
+        let nonzero = out.values().filter(|weight| **weight > 0.0).count();
+        assert_eq!(out.len(), k, "n = {n} keeps K = {k} entries");
+        assert_eq!(
+            nonzero, k,
+            "n = {n} gives at most K = {k} non-zero weights in a round"
+        );
+    }
 });
 
 spec_test!(s4_independent_operators_not_collapsed, {
@@ -1250,8 +1259,25 @@ spec_test!(s6_live_commit_reveal_flag_enabled, {
 });
 
 spec_test!(s6_ema_keyed_by_hotkey_and_reset_on_uid_recycle, {
-    todo!(
-        "tera_scoring::ema_update (CM-11): a new hotkey on a recycled UID starts at zero, and the idle tiers are not decayed"
+    // Section 7.6: the map is keyed by hotkey, so a new hotkey on a recycled UID starts at
+    // zero, and a tier that was not evaluated keeps its weight.
+    let eta = tera_scoring::constants::ETA;
+    let previous = BTreeMap::from([
+        ("hotkey-old".to_string(), 0.7),
+        ("hotkey-idle".to_string(), 0.3),
+    ]);
+    let weights = BTreeMap::from([("hotkey-new".to_string(), 0.5)]);
+    let touched = BTreeSet::from(["hotkey-new".to_string()]);
+
+    let out = tera_scoring::ema_update(&previous, &weights, eta, &touched);
+    assert!(
+        (out["hotkey-new"] - eta * 0.5).abs() <= tolerance(),
+        "the new hotkey on the recycled UID starts at zero and moves by ETA"
+    );
+    assert_eq!(out["hotkey-idle"], 0.3, "the idle tier is not decayed");
+    assert_eq!(
+        out["hotkey-old"], 0.7,
+        "the weight of the hotkey of the recycled UID is not inherited"
     );
 });
 
