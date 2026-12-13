@@ -109,21 +109,26 @@ read_hyperparameter() {
     '
 }
 
-HYPERPARAMETERS="$(btcli query subnet-hyperparameters --netuid "$NETUID" -n "$NETWORK" --json 2>/dev/null || true)"
+# The state of the subnet. An unregistered netuid has no state at all, and a
+# registered one without a start-call is not started yet: the chain reads the
+# hyperparameters of every netuid, so they alone do not prove the registration.
+SUBNET_JSON="$(btcli query subnet --netuid "$NETUID" -n "$NETWORK" --json 2>/dev/null || true)"
+SUBNET_STATE="$(printf '%s' "$SUBNET_JSON" | jq -r '.state // ""' 2>/dev/null || true)"
+SUBNET_STATE="$(printf '%s' "$SUBNET_STATE" | tr '[:upper:]' '[:lower:]')"
+SUBNET_STATE="${SUBNET_STATE##*.}"
+case "$SUBNET_STATE" in
+    started) log "check_testnet: the subnet $NETUID is started on $NETWORK" ;;
+    "")
+        fail "the subnet $NETUID does not answer on $NETWORK; register it, wait for the activation delay, and run the start-call first (owner action #28)"
+        ;;
+    *)
+        fail "the subnet $NETUID is in the state $SUBNET_STATE; run the start-call first (owner action #28)"
+        ;;
+esac
 
-if [ -z "$HYPERPARAMETERS" ]; then
-    # The btcli of the SDK v9 knows the subnets under another name.
-    SUBNETS="$(btcli subnets list --json 2>/dev/null || true)"
-    if [ -n "$SUBNETS" ] && printf '%s' "$SUBNETS" | jq -e --argjson netuid "$NETUID" '
-        [ .. | objects | select((.netuid? // .uid? // -1) == $netuid) ] | length > 0
-    ' >/dev/null 2>&1; then
-        log "check_testnet: the subnet $NETUID is registered on $NETWORK"
-    else
-        fail "the subnet $NETUID is not readable on $NETWORK; register it and run the start-call first (owner action #28)"
-    fi
-else
-    log "check_testnet: the subnet $NETUID answers on $NETWORK"
-fi
+HYPERPARAMETERS="$(btcli query subnet-hyperparameters --netuid "$NETUID" -n "$NETWORK" --json 2>/dev/null || true)"
+[ -n "$HYPERPARAMETERS" ] \
+    || fail "the hyperparameters of the subnet $NETUID are not readable on $NETWORK"
 
 COMMIT_REVEAL="$(read_hyperparameter commit_reveal_weights_enabled "$HYPERPARAMETERS")"
 case "$COMMIT_REVEAL" in
