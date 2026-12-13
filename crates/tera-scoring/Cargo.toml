@@ -13,6 +13,8 @@ readme = "README.md"
 # The engine computes `exp` and `pow` through `libm` only, so that every platform agrees on
 # the result of a round (Dokumentasi.md section 7.8 and case S6-i of section 11.1).
 libm = "0.2"
+# The lottery of section 7.5 orders a cluster by `blake2b(RESULT_SEED || hotkey_key)`.
+blake2 = { version = "0.10", default-features = false }
 # The reason of the hard cap of the index size lives in the shared types of section 5.5.
 tera-core = { path = "../tera-core" }
 
