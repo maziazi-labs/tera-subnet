@@ -1,0 +1,117 @@
+---
+import Base from '../layouts/Base.astro';
+import SqlDiff from '../components/SqlDiff.tsx';
+import FixtureBadge from '../components/FixtureBadge.astro';
+import { benchmarkResultsForPage } from '../data/load';
+
+const state = benchmarkResultsForPage();
+const task = state.status === 'ok' ? state.data.tasks[0] : undefined;
+const anchor = task?.anchor;
+const best = task?.best;
+---
+
+<Base
+  title="Tera FinOps: lower your PostgreSQL bill without moving your data"
+  description="Tera FinOps finds the missing indexes in your PostgreSQL database and opens a pull request with the statement that fixes it. Your production data never leaves your machine."
+>
+  <section class="grid gap-10 lg:grid-cols-2">
+    <div>
+      <h1 class="text-4xl font-semibold tracking-tight">
+        Lower your PostgreSQL bill without moving your data
+      </h1>
+      <p class="mt-4 text-lg text-ink-muted">
+        Tera FinOps reads the query plans of your database, finds the indexes that are missing, and
+        opens a pull request with the statement that fixes it. The analysis runs on a copy of your
+        own workload, so your production rows stay where they are.
+      </p>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <a
+          href="/benchmarks"
+          class="inline-flex min-h-11 items-center rounded-control bg-accent px-4 py-3 font-semibold text-white"
+        >
+          See the TPC-H benchmark
+        </a>
+        <a
+          href="/whitepaper"
+          class="inline-flex min-h-11 items-center rounded-control border border-border px-4 py-3 font-semibold"
+        >
+          Read the whitepaper
+        </a>
+      </div>
+    </div>
+
+    <div>
+      {
+        state.status === 'ok' && state.source === 'fixture' ? (
+          <p class="mb-3">
+            <FixtureBadge />
+          </p>
+        ) : null
+      }
+      <SqlDiff
+        client:visible
+        anchorSql={anchor?.sql ?? '-- no plan yet'}
+        bestSql={best?.sql ?? '-- no plan yet'}
+        anchorBuffers={anchor?.buffers ?? 0}
+        bestBuffers={best?.buffers ?? 0}
+        indexDdl={(best?.indexes ?? []).join(';\n')}
+        anchorLabel="Wasteful plan"
+        bestLabel="Optimised plan"
+      />
+    </div>
+  </section>
+
+  <section class="mt-16" aria-labelledby="flow">
+    <h2 id="flow" class="text-2xl font-semibold">Three steps, and none of them touches your rows</h2>
+    <ol class="mt-6 grid gap-6 md:grid-cols-3">
+      <li class="rounded-block border border-border bg-surface-secondary p-5">
+        <h3 class="font-semibold">1. Anonymise on your machine</h3>
+        <p class="mt-2 text-ink-muted">
+          The <code class="font-mono">pg_query</code> parser rewrites every literal of the workload
+          into a placeholder before anything is sent away.
+        </p>
+      </li>
+      <li class="rounded-block border border-border bg-surface-secondary p-5">
+        <h3 class="font-semibold">2. Run it in a PostgreSQL 16 sandbox</h3>
+        <p class="mt-2 text-ink-muted">
+          The plan of every query is measured in an isolated container with the statistics of the
+          real table.
+        </p>
+      </li>
+      <li class="rounded-block border border-border bg-surface-secondary p-5">
+        <h3 class="font-semibold">3. Open a pull request</h3>
+        <p class="mt-2 text-ink-muted">
+          The optimiser writes the missing index as a reviewable statement. You decide whether it
+          lands.
+        </p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="mt-16" aria-labelledby="fears">
+    <h2 id="fears" class="text-2xl font-semibold">What a database administrator asks first</h2>
+    <dl class="mt-6 grid gap-6 md:grid-cols-3">
+      <div class="rounded-block border border-border p-5">
+        <dt class="font-semibold">Does it read my production data?</dt>
+        <dd class="mt-2 text-ink-muted">
+          No. Only the anonymised shape of the workload leaves the machine, and the sandbox runs on
+          generated rows.
+        </dd>
+      </div>
+      <div class="rounded-block border border-border p-5">
+        <dt class="font-semibold">Who runs the query?</dt>
+        <dd class="mt-2 text-ink-muted">
+          A pool of miners on the Bittensor testnet competes to find the cheapest equivalent plan.
+          Each one is scored against the same reference plan.
+        </dd>
+      </div>
+      <div class="rounded-block border border-border p-5">
+        <dt class="font-semibold">Can I see the change before it lands?</dt>
+        <dd class="mt-2 text-ink-muted">
+          Yes. Every finding arrives as a pull request with the statement, the measured plan, and
+          the reason.
+        </dd>
+      </div>
+    </dl>
+  </section>
+</Base>

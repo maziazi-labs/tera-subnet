@@ -1,0 +1,162 @@
+---
+import Base from '../layouts/Base.astro';
+
+const sections = [
+  { id: 'motivation', title: 'Why moving data costs more than moving bytes' },
+  { id: 'protocol', title: 'The three-step privacy protocol' },
+  { id: 'baseline', title: 'The anchor baseline and the champion reference' },
+  { id: 'scoring', title: 'The scoring formula' },
+  { id: 'scenarios', title: 'The six adversarial scenarios' },
+];
+---
+
+<Base
+  title="Whitepaper: the Tera FinOps subnet"
+  description="The web whitepaper of the Tera FinOps subnet: the data movement motivation, the three-step privacy protocol, the anchor baseline with a champion reference, the scoring formula, and the six adversarial scenarios."
+>
+  <h1 class="text-3xl font-semibold tracking-tight">Whitepaper</h1>
+  <p class="mt-3 max-w-[68ch] text-ink-muted">
+    The full source of this whitepaper lives with the code, so the text and the implementation are
+    reviewed in the same pull request.
+  </p>
+
+  <div class="mt-10 grid gap-10 lg:grid-cols-[16rem_1fr]">
+    <nav aria-label="On this page" class="lg:sticky lg:top-6 lg:self-start">
+      <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-muted">On this page</h2>
+      <ul class="mt-3 space-y-2">
+        {
+          sections.map((section) => (
+            <li>
+              <a href={`#${section.id}`} class="text-accent underline">
+                {section.title}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+
+    <div class="max-w-[68ch] space-y-12">
+      <section aria-labelledby="motivation" id="motivation">
+        <h2 class="text-2xl font-semibold">Why moving data costs more than moving bytes</h2>
+        <p class="mt-3">
+          A database workload spends most of its energy moving bytes between storage, memory, and
+          the network. A study of the energy of data movement in the datacenter (ASPLOS 2018)
+          attributes a large share of the system energy to that movement. The exact figure is
+          checked against the paper before it is printed here, so this page states the direction
+          and not a number.
+        </p>
+        <p class="mt-3">
+          The cheapest byte is the one that is never moved. An index that removes a sequential
+          scan removes whole streams of movement, and the saving shows up in the Buffer I/O of the
+          plan, not in a marketing number.
+        </p>
+      </section>
+
+      <section aria-labelledby="protocol" id="protocol">
+        <h2 class="text-2xl font-semibold">The three-step privacy protocol</h2>
+        <ol class="mt-3 space-y-3">
+          <li>
+            <span class="font-semibold">Local anonymisation.</span> The workload is parsed on the
+            machine of the customer with <code class="font-mono">pg_query</code>, and every
+            literal becomes a placeholder before the shape of the workload is sent away.
+          </li>
+          <li>
+            <span class="font-semibold">The PostgreSQL 16 sandbox.</span> The anonymised workload is
+            replayed in an isolated container that holds generated rows and the real table
+            statistics. The container has no network and a read-only role.
+          </li>
+          <li>
+            <span class="font-semibold">The GitHub pull request.</span> The optimiser writes the
+            missing index as a statement in a pull request, with the measured plan and the reason.
+            Nothing lands without a review.
+          </li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="baseline" id="baseline">
+        <h2 class="text-2xl font-semibold">The anchor baseline and the champion reference</h2>
+        <p class="mt-3">
+          Every score is measured against the anchor: the original query on the original schema
+          with no new index. The anchor is measured by the validator itself, in the same image
+          and with the same settings as the candidates, at the start of the evaluation window.
+        </p>
+        <p class="mt-3">
+          The champion reference is the best entry the network has seen for a task. While the task
+          keeps changing, a copy of it earns nothing, so copying the current best is not a
+          strategy. Only when the task has been unchanged for six rounds does the copy rule switch
+          off, so that a task which has settled does not stay empty.
+        </p>
+      </section>
+
+      <section aria-labelledby="scoring" id="scoring">
+        <h2 class="text-2xl font-semibold">The scoring formula</h2>
+        <p class="mt-3">
+          With <code class="font-mono">R0</code> and <code class="font-mono">C0</code> the Buffer
+          I/O and the planner cost of the anchor, <code class="font-mono">R</code> and
+          <code class="font-mono">C</code> the values of the candidate, and
+          <code class="font-mono">G</code> the gate that says the candidate is equivalent to the
+          anchor:
+        </p>
+        <pre class="mt-4 overflow-x-auto rounded-block border border-border bg-surface-secondary p-4 font-mono text-sm"><code>{`I = G · ( 0.75·max(0,(R0−R)/R0) + 0.25·max(0,(C0−C)/C0) ) · X · P
+X = exp(−0.5 · max(0, index_ratio − 0.25))
+P = exp(−0.25 · max(0, L/L0 − 3))`}</code></pre>
+        <p class="mt-3">
+          The gate <code class="font-mono">G</code> is zero when the results differ on any
+          parameter set, when the candidate adds more than three indexes, or when the size of the
+          new indexes is above the size of the tables they serve.
+        </p>
+      </section>
+
+      <section aria-labelledby="scenarios" id="scenarios">
+        <h2 class="text-2xl font-semibold">The six adversarial scenarios</h2>
+        <dl class="mt-4 space-y-4">
+          <div>
+            <dt class="font-semibold">Reward hacker</dt>
+            <dd class="mt-1 text-ink-muted">
+              The answer of the public round is replayed, the literals of one round are baked into
+              the solution, and the public parameters are overfitted. The hidden parameter sets
+              and the two dataset instances catch every one of them.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Index spammer</dt>
+            <dd class="mt-1 text-ink-muted">
+              Twelve indexes on a small table score well on paper and cost more than they save. The
+              limit of three indexes and the size cap remove the strategy.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Copycat</dt>
+            <dd class="mt-1 text-ink-muted">
+              A reformatted copy of the same query hashes to the same canonical hash, joins the
+              same cluster, and takes the lower rank. A copy of the champion earns nothing.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Sybil</dt>
+            <dd class="mt-1 text-ink-muted">
+              Ten hotkeys of one operator, ten cosmetic variants of one solution, and ten hotkeys
+              of one coldkey collapse into one cluster with a bounded share of the weight.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Injection and denial of service</dt>
+            <dd class="mt-1 text-ink-muted">
+              The static guard rejects the corpus before execution, the container has no network,
+              the statement timeout ends the heavy queries, and the miner endpoint is only reached
+              when the address is public.
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Weight copying validator</dt>
+            <dd class="mt-1 text-ink-muted">
+              The validator sets the weights only through the sidecar, and the agreement of the
+              honest validators is checked every round.
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  </div>
+</Base>

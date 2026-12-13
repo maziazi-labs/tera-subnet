@@ -1,0 +1,127 @@
+---
+import Base from '../layouts/Base.astro';
+import FixtureBadge from '../components/FixtureBadge.astro';
+import StateMessage from '../components/StateMessage.astro';
+import { networkSnapshotForPage } from '../data/load';
+
+const state = networkSnapshotForPage();
+const snapshot = state.status === 'ok' ? state.data : undefined;
+const hyper = snapshot?.hyperparameters;
+---
+
+<Base
+  title="Network: the Tera FinOps subnet on the Bittensor testnet"
+  description="The Bittensor testnet panel of the Tera FinOps subnet: netuid, Taostats, hyper parameters, the container image, and the release tag."
+>
+  <h1 class="text-3xl font-semibold tracking-tight">Network</h1>
+
+  <p class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+    <span class="rounded-control border border-border bg-surface-secondary px-2 py-1 font-mono text-xs">
+      [TESTNET SNAPSHOT]
+    </span>
+    {
+      state.status === 'ok' && state.source === 'measured' ? (
+        <span class="text-ink-muted">
+          taken at <span class="font-mono">{snapshot?.snapshot_at}</span>
+        </span>
+      ) : null
+    }
+  </p>
+
+  {
+    state.status === 'ok' && state.source === 'fixture' ? (
+      <p class="mt-4">
+        <FixtureBadge />
+      </p>
+    ) : null
+  }
+
+  {
+    state.status === 'empty' ? <StateMessage kind="empty" title="No snapshot yet" message={state.message} /> : null
+  }
+  {
+    state.status === 'error' ? <StateMessage kind="error" title="The snapshot cannot be read" message={state.message} /> : null
+  }
+
+  {
+    snapshot && hyper ? (
+      <dl class="mt-8 grid gap-6 md:grid-cols-2">
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Network</dt>
+          <dd class="mt-1 font-mono">Bittensor testnet ({snapshot.network})</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Netuid</dt>
+          <dd class="mt-1 font-mono">{snapshot.netuid}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Taostats</dt>
+          <dd class="mt-1">
+            <a href={snapshot.taostats_url} class="text-accent underline">
+              {snapshot.taostats_url}
+            </a>
+          </dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Snapshot block</dt>
+          <dd class="mt-1 font-mono">{snapshot.snapshot_block}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Snapshot taken at</dt>
+          <dd class="mt-1 font-mono">{snapshot.snapshot_at}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">commit_reveal_weights_enabled</dt>
+          <dd class="mt-1 font-mono">{String(hyper.commit_reveal_weights_enabled)}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">tempo</dt>
+          <dd class="mt-1 font-mono">{hyper.tempo}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">max_allowed_uids</dt>
+          <dd class="mt-1 font-mono">{hyper.max_allowed_uids}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Yuma version</dt>
+          <dd class="mt-1 font-mono">{hyper.yuma}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Container image</dt>
+          <dd class="mt-1 font-mono break-all">{snapshot.ghcr_image}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Release tag</dt>
+          <dd class="mt-1 font-mono">{snapshot.release_tag}</dd>
+        </div>
+        <div class="rounded-block border border-border p-5">
+          <dt class="font-semibold">Neurons</dt>
+          <dd class="mt-1 font-mono">{snapshot.neurons_count}</dd>
+        </div>
+      </dl>
+    ) : null
+  }
+
+  <section class="mt-12" aria-labelledby="states">
+    <h2 id="states" class="text-2xl font-semibold">How this page reads the chain</h2>
+    <dl class="mt-4 grid gap-6 md:grid-cols-3">
+      <div class="rounded-block border border-border p-5">
+        <dt class="font-semibold">Loading</dt>
+        <dd class="mt-2 text-ink-muted">A skeleton block for every metric.</dd>
+      </div>
+      <div class="rounded-block border border-border p-5">
+        <dt class="font-semibold">Live</dt>
+        <dd class="mt-2 text-ink-muted">
+          The values read from the chain RPC, with a visible live marker and the Taostats link.
+        </dd>
+      </div>
+      <div class="rounded-block border border-border p-5">
+        <dt class="font-semibold">Fallback</dt>
+        <dd class="mt-2 text-ink-muted">
+          The snapshot of <code class="font-mono">benchmarks/network.json</code>, labelled
+          <code class="font-mono">[TESTNET SNAPSHOT]</code> with the time it was taken.
+        </dd>
+      </div>
+    </dl>
+  </section>
+</Base>

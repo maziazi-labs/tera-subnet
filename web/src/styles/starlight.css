@@ -1,0 +1,9 @@
+/*
+ * The docs theme keeps the colours of the visual system (FRONTEND_SPEC.md section 7): one accent
+ * colour, and the surfaces of the portal.
+ */
+:root {
+  --sl-color-accent: #0f766e;
+  --sl-color-accent-high: #115e59;
+  --sl-color-accent-low: #0f766e;
+}
