@@ -18,6 +18,9 @@ serde_json = "1"
 # The comparison of the doubles uses the row cap of the scoring engine, so the crate is a
 # normal dependency of the library and not only a dev-dependency of the tests.
 tera-scoring = { path = "../tera-scoring" }
+# The guard of the SQL (CM-12) and the types of the wire it reads.
+tera-core = { path = "../tera-core" }
+tera-sql = { path = "../tera-sql" }
 toml = "1"
 
 [lints]

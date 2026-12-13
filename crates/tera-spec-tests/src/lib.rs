@@ -1,6 +1,6 @@
 //! Test-only crate: protected spec tests, fakes, and the pending-test macro.
 //!
-//! Specification: Dokumentasi.md section 11. Work lane: lane:core. Built by CM-06 to CM-08.
+//! Specification: Dokumentasi.md section 11. Work lane: lane:core. Built by CM-06 to CM-08 and CM-12.
 //!
 //! A test that covers code that does not exist yet is listed in `tests/pending.toml`. Such a
 //! test passes while its body panics; when the feature lands, the body stops panicking, the
@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub mod corpus;
 pub mod fakes;
 pub mod scoring;
 

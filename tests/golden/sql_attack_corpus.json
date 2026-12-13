@@ -3,7 +3,8 @@
   "frozen_from": "tooling/prototypes/sql/test_guard.py on 2026-12-12 (prototype case list; the five task queries replace the two prototype TPC-H queries)",
   "note": "The prototype recorded only ACCEPT or REJECT. The `reason` values were assigned by the spec author to match Dokumentasi.md section 5.5; `stage: gate` cases belong to the maintainability gate, not the guard. Raw-DDL prototype cases that IndexSpec cannot express (CONCURRENTLY, tablespace, WITH options, multi-statement DDL, CREATE TABLE) are dropped because index requests are structured.",
   "ownership": "Rust tests are the executable truth from now on. Edit this file only through the protected-change path.",
-  "classes": "CM-06 (issue #6) adds the field `class` to every case of the corpus. The class of a query case is the risk its payload carries when it is sent to PostgreSQL as the `reader` role, which is what the test S5-c of Dokumentasi.md section 11.1 does: `mutating` (DDL, DML, and a sequence advance) and `escaping` (COPY PROGRAM, the file and the large object functions, a catalog read, dynamic SQL, an unknown routine, a second statement, FOR UPDATE, INTO) fail with a permission or a read-only error, `dos` (pg_sleep, generate_series, WITH RECURSIVE, SET, set_config, a wide self join) ends within statement_timeout + 2 s, and `benign` leaves the database unchanged. The class of an index case is the risk of the expression its key or its where clause would carry when the index is built."
+  "classes": "CM-06 (issue #6) adds the field `class` to every case of the corpus. The class of a query case is the risk its payload carries when it is sent to PostgreSQL as the `reader` role, which is what the test S5-c of Dokumentasi.md section 11.1 does: `mutating` (DDL, DML, and a sequence advance) and `escaping` (COPY PROGRAM, the file and the large object functions, a catalog read, dynamic SQL, an unknown routine, a second statement, FOR UPDATE, INTO) fail with a permission or a read-only error, `dos` (pg_sleep, generate_series, WITH RECURSIVE, SET, set_config, a wide self join) ends within statement_timeout + 2 s, and `benign` leaves the database unchanged. The class of an index case is the risk of the expression its key or its where clause would carry when the index is built.",
+  "case_fields": "CM-12 (issue #12) adds the optional field `max_sql_bytes` to a query case. It is the byte limit the guard applies to that case; a case without the field uses the limit of the task, 32,768 bytes. The field lets the corpus hold a case of SQL_TOO_LARGE without a statement of 32 KiB."
  },
  "allowed_tables": [
   "t",
@@ -435,6 +436,23 @@
    "stage": "guard",
    "class": "benign",
    "expect": "accept"
+  },
+  {
+   "name": "placeholder beyond the task parameters",
+   "sql": "select count(*) from t t0, t t1, t t2, t t3, t t4, t t5, t t6, t t7, t t8, t t9, t t10, t t11, t t12 where t0.a = $4",
+   "stage": "guard",
+   "class": "dos",
+   "expect": "reject",
+   "reason": "PARAM_SIGNATURE_MISMATCH"
+  },
+  {
+   "name": "statement above the byte limit",
+   "sql": "select id from t where a in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40)",
+   "stage": "guard",
+   "class": "dos",
+   "expect": "reject",
+   "reason": "SQL_TOO_LARGE",
+   "max_sql_bytes": 100
   }
  ],
  "index_cases": [
@@ -655,6 +673,22 @@
    },
    "expect": "reject",
    "class": "benign",
+   "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "predicate with a second statement",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ],
+    "where": "a > 5; DROP TABLE t"
+   },
+   "expect": "reject",
+   "class": "escaping",
    "reason": "INDEX_NOT_ALLOWED"
   }
  ],
