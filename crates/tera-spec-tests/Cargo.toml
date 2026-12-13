@@ -9,5 +9,12 @@ repository.workspace = true
 publish = false
 readme = "README.md"
 
+[dependencies]
+serde_json = "1"
+toml = "1"
+
+[dev-dependencies]
+tera-scoring = { path = "../tera-scoring" }
+
 [lints]
 workspace = true

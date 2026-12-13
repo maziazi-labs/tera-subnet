@@ -6,3 +6,34 @@
 # pull request. CM-06 to CM-08 add every entry, and CM-08 records the scaffold commit.
 #
 # Never add a line after that commit: `cargo xtask protect-tests --lint` fails when this file grows.
+
+# The scoring engine (CM-09 to CM-11): the raw score, the penalties, and the boundaries.
+"scoring_formula::golden_rows_a_to_g_ungated_and_gated" = "T-09"
+"scoring_formula::boundary_r_at_r0_scores_zero" = "T-09"
+"scoring_formula::boundary_r_above_r0_scores_zero" = "T-09"
+"scoring_formula::boundary_c_above_c0_scores_zero" = "T-09"
+"scoring_formula::boundary_index_ratio_quarter_and_one" = "T-09"
+"scoring_formula::boundary_plan_ratio_three" = "T-09"
+"scoring_formula::invalid_anchor_returns_an_error" = "T-09"
+"scoring_formula::score_is_bounded_and_monotone" = "T-09"
+"scoring_formula::penalty_terms_are_monotone" = "T-09"
+
+# The deduplication and the clusters (CM-10).
+"scoring_formula::dedup_order_is_deterministic" = "T-10"
+"scoring_formula::champion_copy_gets_no_deduplication" = "T-10"
+"scoring_formula::cluster_closure_merges_by_coldkey" = "T-10"
+
+# The tiering, the exponential moving average, the weight vector, and the champion (CM-11).
+"scoring_formula::tier_weights_sum_to_one_and_hold_the_golden" = "T-11"
+"scoring_formula::tier_weights_keep_at_most_k_entries" = "T-11"
+"scoring_formula::tier_weights_filter_below_theta" = "T-11"
+"scoring_formula::ema_update_reaches_a_fixed_point" = "T-11"
+"scoring_formula::ema_update_leaves_untouched_hotkeys_alone" = "T-11"
+"scoring_formula::ema_update_handles_the_eta_edges" = "T-11"
+"scoring_formula::weight_vector_honours_the_floor" = "T-11"
+"scoring_formula::weight_vector_honours_the_entry_cap" = "T-11"
+"scoring_formula::weight_vector_fills_the_minimum" = "T-11"
+"scoring_formula::next_champion_keeps_the_champion_below_two_percent" = "T-11"
+"scoring_formula::next_champion_keeps_the_champion_on_an_equal_result" = "T-11"
+"scoring_formula::next_champion_ignores_a_regression" = "T-11"
+"scoring_formula::next_champion_rejects_a_failed_verification" = "T-11"
