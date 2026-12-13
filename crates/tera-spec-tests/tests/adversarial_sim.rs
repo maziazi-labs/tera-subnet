@@ -522,28 +522,244 @@ spec_test!(s3_genuinely_different_rewrite_not_clustered, {
 });
 
 spec_test!(s3_second_in_cluster_gets_tenth_over_rank, {
-    todo!(
-        "tera_scoring::dedup (CM-10): three identical entries with an index ratio of 0.6 get the dedup factors E = 0.6, 0.03, and 0.02"
+    // Section 7.5: three identical solutions with I = 0.6 earn E = 0.6, 0.03, and 0.02.
+    let seed = [7u8; 32];
+    let keys = [[1u8; 32], [2u8; 32], [3u8; 32]];
+    let hotkeys = ["hotkey-a", "hotkey-b", "hotkey-c"];
+    let mut entries = Vec::new();
+    for index in 0..3 {
+        entries.push(tera_scoring::ScoredEntry {
+            hotkey: hotkeys[index],
+            coldkey: "coldkey-a",
+            canonical_hash: Some("canonical-a"),
+            plan_shape_hash: "shape-a",
+            gate_ok: true,
+            score: 0.6,
+            hotkey_public_key: &keys[index],
+        });
+    }
+
+    let out = tera_scoring::dedup(&entries, None, false, &seed);
+    assert_eq!(out.len(), 3, "every entry gets a row");
+
+    let mut earned: Vec<f64> = out.iter().map(|row| row.score).collect();
+    earned.sort_by(|a, b| b.total_cmp(a));
+
+    let tolerance = tolerance();
+    let base = tera_scoring::constants::DUP_BASE;
+    let expected_first = 0.6;
+    let expected_second = 0.6 * base / 2.0;
+    let expected_third = 0.6 * base / 3.0;
+
+    assert!(
+        (earned[0] - expected_first).abs() <= tolerance,
+        "the first rank earns {0}, the spec says {expected_first}",
+        earned[0]
     );
+    assert!(
+        (earned[1] - expected_second).abs() <= tolerance,
+        "the second rank earns {0}, the spec says {expected_second}",
+        earned[1]
+    );
+    assert!(
+        (earned[2] - expected_third).abs() <= tolerance,
+        "the third rank earns {0}, the spec says {expected_third}",
+        earned[2]
+    );
+
+    let ranks: BTreeSet<u32> = out.iter().filter_map(|row| row.rank).collect();
+    assert_eq!(ranks.len(), 3, "the three entries hold three ranks");
 });
 
 spec_test!(s3_order_is_deterministic_across_validators, {
-    todo!(
-        "tera_scoring::dedup (CM-10): a shuffled input order with the same RESULT_SEED gives the same dedup factors D"
-    );
+    // Section 7.5: the order inside a cluster is blake2b(RESULT_SEED || hotkey key), so the
+    // order of the input cannot change the factor of a hotkey.
+    let seed = [11u8; 32];
+    let keys = [[4u8; 32], [5u8; 32], [6u8; 32], [7u8; 32]];
+    let hotkeys = ["hotkey-a", "hotkey-b", "hotkey-c", "hotkey-d"];
+
+    let build = |order: [usize; 4]| -> Vec<tera_scoring::ScoredEntry<'_>> {
+        let mut entries = Vec::new();
+        for index in order {
+            entries.push(tera_scoring::ScoredEntry {
+                hotkey: hotkeys[index],
+                coldkey: "coldkey-a",
+                canonical_hash: Some("canonical-a"),
+                plan_shape_hash: "shape-a",
+                gate_ok: true,
+                score: 0.5,
+                hotkey_public_key: &keys[index],
+            });
+        }
+        entries
+    };
+
+    let forward = build([0, 1, 2, 3]);
+    let backward = build([3, 2, 1, 0]);
+
+    let first = tera_scoring::dedup(&forward, None, false, &seed);
+    let second = tera_scoring::dedup(&backward, None, false, &seed);
+
+    for hotkey in hotkeys {
+        let left = first
+            .iter()
+            .find(|row| row.hotkey == hotkey)
+            .expect("the hotkey has a row");
+        let right = second
+            .iter()
+            .find(|row| row.hotkey == hotkey)
+            .expect("the hotkey has a row");
+        assert_eq!(
+            left.rank, right.rank,
+            "the hotkey {hotkey} holds a different rank when the input is shuffled"
+        );
+        assert_eq!(
+            left.dedup, right.dedup,
+            "the hotkey {hotkey} holds a different factor when the input is shuffled"
+        );
+    }
+
+    // A different seed is a different lottery, so at least the assignment may move; what may
+    // never move is the multiset of the factors.
+    let mut factors: Vec<f64> = first.iter().map(|row| row.dedup).collect();
+    factors.sort_by(f64::total_cmp);
+    let base = tera_scoring::constants::DUP_BASE;
+    let mut expected: Vec<f64> = Vec::new();
+    for rank in 1..=4_u32 {
+        expected.push(if rank == 1 {
+            1.0
+        } else {
+            base / f64::from(rank)
+        });
+    }
+    expected.sort_by(f64::total_cmp);
+    let tolerance = tolerance();
+    for (found, want) in factors.iter().zip(expected.iter()) {
+        assert!(
+            (found - want).abs() <= tolerance,
+            "the factor {found} of the cluster is not the factor {want}"
+        );
+    }
 });
 
 spec_test!(s3_champion_copy_gets_zero_unless_plateau, {
-    todo!(
-        "tera_scoring::dedup (CM-10): a copy of the champion gets D = 0, and with rounds_unchanged of at least 6 it gets the normal dedup factor"
+    // Section 7.5 and section 7.7: a copy of the champion keeps no factor while the copy rule
+    // holds, and the plateau rule holds the copies in from PLATEAU_TASK_ROUNDS on.
+    let seed = [13u8; 32];
+    let keys = [[8u8; 32], [9u8; 32]];
+    let champion = tera_scoring::ChampionRef {
+        canonical_hash: Some("canonical-champion"),
+        plan_shape_hash: "shape-champion",
+    };
+
+    let entries = [
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-copy",
+            coldkey: "coldkey-a",
+            canonical_hash: Some("canonical-champion"),
+            plan_shape_hash: "shape-champion",
+            gate_ok: true,
+            score: 0.8,
+            hotkey_public_key: &keys[0],
+        },
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-fresh",
+            coldkey: "coldkey-b",
+            canonical_hash: Some("canonical-fresh"),
+            plan_shape_hash: "shape-fresh",
+            gate_ok: true,
+            score: 0.4,
+            hotkey_public_key: &keys[1],
+        },
+    ];
+
+    let ruled = tera_scoring::dedup(&entries, Some(champion), false, &seed);
+    assert_eq!(
+        ruled[0].rank, None,
+        "a copy of the champion joins no cluster"
     );
+    assert_eq!(
+        ruled[0].dedup, 0.0,
+        "a copy of the champion keeps no factor"
+    );
+    assert_eq!(ruled[0].score, 0.0, "a copy of the champion earns nothing");
+    assert_eq!(
+        ruled[1].rank,
+        Some(1),
+        "the fresh answer is the first of its cluster"
+    );
+    assert_eq!(
+        ruled[1].dedup, 1.0,
+        "the fresh answer keeps the whole factor"
+    );
+
+    let plateau = tera_scoring::dedup(&entries, Some(champion), true, &seed);
+    assert!(
+        plateau[0].rank.is_some(),
+        "with the plateau rule the copy of the champion joins a cluster"
+    );
+    assert!(
+        plateau[0].dedup > 0.0,
+        "with the plateau rule the copy of the champion keeps a factor"
+    );
+    for row in &plateau {
+        assert!(
+            row.rank.is_some(),
+            "with the plateau rule the answer {} holds a rank",
+            row.hotkey
+        );
+    }
 });
 
 // S4: the sybil. One operator behind many hotkeys.
 
 spec_test!(s4_ten_identical_hotkeys_total_bounded, {
-    todo!(
-        "tera_scoring::dedup (CM-10): ten identical hotkeys get a total dedup factor D of at most 1.20, the exact value being 1.192897"
+    // Section 7.5: with n identical hotkeys the total of D is 1 + DUP_BASE * sum(1/r) for
+    // r = 2..n, which is 1.192897 for n = 10, so a ten-hotkey sybil gains at most 19.3 %.
+    let seed = [17u8; 32];
+    let keys: [[u8; 32]; 10] = std::array::from_fn(|index| {
+        let byte = u8::try_from(index + 1).expect("ten hotkeys fit in a byte");
+        [byte; 32]
+    });
+    let hotkeys: [String; 10] = std::array::from_fn(|index| format!("hotkey-{index}"));
+
+    let mut entries = Vec::new();
+    for index in 0..10 {
+        entries.push(tera_scoring::ScoredEntry {
+            hotkey: hotkeys[index].as_str(),
+            coldkey: "coldkey-sybil",
+            canonical_hash: Some("canonical-identical"),
+            plan_shape_hash: "shape-identical",
+            gate_ok: true,
+            score: 1.0,
+            hotkey_public_key: &keys[index],
+        });
+    }
+
+    let out = tera_scoring::dedup(&entries, None, false, &seed);
+    let base = tera_scoring::constants::DUP_BASE;
+    let bound = 1.0 + base * (2..=10).map(|rank| 1.0 / f64::from(rank)).sum::<f64>();
+
+    let total: f64 = out.iter().map(|row| row.dedup).sum();
+    let tolerance = tolerance();
+    assert!(
+        (total - bound).abs() <= tolerance,
+        "the ten hotkeys hold the total factor {total}, the bound is {bound}"
+    );
+    assert!(
+        (bound - 1.192_897).abs() <= 1e-6,
+        "the bound of ten hotkeys is {bound}, the spec says 1.192897"
+    );
+    assert!(
+        total < 1.20,
+        "the ten hotkeys hold the total factor {total}, above the ceiling of the spec"
+    );
+
+    let single = tera_scoring::dedup(&entries[..1], None, false, &seed);
+    assert_eq!(single[0].dedup, 1.0, "one hotkey keeps the whole factor");
+    assert!(
+        total <= single[0].dedup * 1.193,
+        "the sybil gained {total} against one hotkey, above the 19.3 % of the spec"
     );
 });
 
@@ -585,8 +801,45 @@ spec_test!(s4_ten_cosmetic_variants_collapse_to_one_cluster, {
 });
 
 spec_test!(s4_same_coldkey_hotkeys_grouped, {
-    todo!(
-        "tera_scoring::dedup (CM-10): ten hotkeys of one coldkey with different solutions land in one cluster"
+    // Section 7.5: an edge joins the entries of one coldkey, so ten hotkeys of one operator
+    // land in one cluster even when every answer is different.
+    let seed = [19u8; 32];
+    let keys: [[u8; 32]; 10] = std::array::from_fn(|index| {
+        let byte = u8::try_from(index + 1).expect("ten hotkeys fit in a byte");
+        [byte; 32]
+    });
+    let hotkeys: [String; 10] = std::array::from_fn(|index| format!("hotkey-{index}"));
+    let hashes: [String; 10] = std::array::from_fn(|index| format!("canonical-{index}"));
+    let shapes: [String; 10] = std::array::from_fn(|index| format!("shape-{index}"));
+
+    let mut entries = Vec::new();
+    for index in 0..10 {
+        entries.push(tera_scoring::ScoredEntry {
+            hotkey: hotkeys[index].as_str(),
+            coldkey: "coldkey-one-operator",
+            canonical_hash: Some(hashes[index].as_str()),
+            plan_shape_hash: shapes[index].as_str(),
+            gate_ok: true,
+            score: 0.5,
+            hotkey_public_key: &keys[index],
+        });
+    }
+
+    let out = tera_scoring::dedup(&entries, None, false, &seed);
+    let ranks: BTreeSet<u32> = out.iter().filter_map(|row| row.rank).collect();
+    assert_eq!(
+        ranks.len(),
+        10,
+        "the ten hotkeys share one cluster and hold the ranks one to ten"
+    );
+
+    let base = tera_scoring::constants::DUP_BASE;
+    let bound = 1.0 + base * (2..=10).map(|rank| 1.0 / f64::from(rank)).sum::<f64>();
+    let total: f64 = out.iter().map(|row| row.dedup).sum();
+    let tolerance = tolerance();
+    assert!(
+        (total - bound).abs() <= tolerance,
+        "the ten hotkeys of one coldkey hold the total factor {total}, the bound is {bound}"
     );
 });
 
@@ -597,20 +850,181 @@ spec_test!(s4_top_k_limits_nonzero_weights_per_round, {
 });
 
 spec_test!(s4_independent_operators_not_collapsed, {
-    todo!(
-        "tera_scoring::dedup (CM-10): different coldkeys with different solutions stay in separate clusters"
-    );
+    // Section 7.5: a different coldkey, a different canonical hash, and a different plan shape
+    // join no edge, so every operator is the first of its own cluster.
+    let seed = [23u8; 32];
+    let keys = [[21u8; 32], [22u8; 32], [23u8; 32]];
+    let hotkeys = ["hotkey-a", "hotkey-b", "hotkey-c"];
+    let coldkeys = ["coldkey-a", "coldkey-b", "coldkey-c"];
+    let hashes = ["canonical-a", "canonical-b", "canonical-c"];
+    let shapes = ["shape-a", "shape-b", "shape-c"];
+
+    let mut entries = Vec::new();
+    for index in 0..3 {
+        entries.push(tera_scoring::ScoredEntry {
+            hotkey: hotkeys[index],
+            coldkey: coldkeys[index],
+            canonical_hash: Some(hashes[index]),
+            plan_shape_hash: shapes[index],
+            gate_ok: true,
+            score: 0.4,
+            hotkey_public_key: &keys[index],
+        });
+    }
+
+    let out = tera_scoring::dedup(&entries, None, false, &seed);
+    for row in &out {
+        assert_eq!(
+            row.rank,
+            Some(1),
+            "the independent operator {} is the first of its cluster",
+            row.hotkey
+        );
+        assert_eq!(
+            row.dedup, 1.0,
+            "the independent operator {} keeps the whole factor",
+            row.hotkey
+        );
+        assert!(
+            (row.score - 0.4).abs() <= tolerance(),
+            "the independent operator {} earns {} against the score of 0.4",
+            row.hotkey,
+            row.score
+        );
+    }
 });
 
 spec_test!(s4_bridging_coldkey_merges_clusters_documented_limit, {
-    todo!(
-        "tera_scoring::dedup (CM-10): one coldkey that owns an entry in each of two clusters merges them, which documents the limit R-13"
+    // Section 7.5, the known limit R-13: one coldkey that owns an entry in each of two clusters
+    // joins them into one, so the two operators share a lottery.
+    let seed = [29u8; 32];
+    let keys = [[31u8; 32], [32u8; 32], [33u8; 32]];
+
+    // Before the bridge: two clusters, each of one entry.
+    let apart = [
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-a",
+            coldkey: "coldkey-a",
+            canonical_hash: Some("canonical-a"),
+            plan_shape_hash: "shape-a",
+            gate_ok: true,
+            score: 0.4,
+            hotkey_public_key: &keys[0],
+        },
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-b",
+            coldkey: "coldkey-b",
+            canonical_hash: Some("canonical-b"),
+            plan_shape_hash: "shape-b",
+            gate_ok: true,
+            score: 0.3,
+            hotkey_public_key: &keys[1],
+        },
+    ];
+    let before = tera_scoring::dedup(&apart, None, false, &seed);
+    for row in &before {
+        assert_eq!(
+            row.rank,
+            Some(1),
+            "the entry {} is alone in its cluster before the bridge",
+            row.hotkey
+        );
+    }
+
+    // The bridge: one more entry of coldkey-a that answers like the second cluster.
+    let bridged = [
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-a",
+            coldkey: "coldkey-a",
+            canonical_hash: Some("canonical-a"),
+            plan_shape_hash: "shape-a",
+            gate_ok: true,
+            score: 0.4,
+            hotkey_public_key: &keys[0],
+        },
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-b",
+            coldkey: "coldkey-b",
+            canonical_hash: Some("canonical-b"),
+            plan_shape_hash: "shape-b",
+            gate_ok: true,
+            score: 0.3,
+            hotkey_public_key: &keys[1],
+        },
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-c",
+            coldkey: "coldkey-a",
+            canonical_hash: Some("canonical-c"),
+            plan_shape_hash: "shape-b",
+            gate_ok: true,
+            score: 0.2,
+            hotkey_public_key: &keys[2],
+        },
+    ];
+
+    let after = tera_scoring::dedup(&bridged, None, false, &seed);
+    let ranks: BTreeSet<u32> = after.iter().filter_map(|row| row.rank).collect();
+    assert_eq!(
+        ranks.len(),
+        3,
+        "the coldkey that answers in both clusters joins them, so the three entries share a lottery"
+    );
+
+    let base = tera_scoring::constants::DUP_BASE;
+    let total: f64 = after.iter().map(|row| row.dedup).sum();
+    let expected = 1.0 + base / 2.0 + base / 3.0;
+    let tolerance = tolerance();
+    assert!(
+        (total - expected).abs() <= tolerance,
+        "the merged cluster holds the total factor {total}, the limit R-13 predicts {expected}"
     );
 });
 
 spec_test!(s4_gate_zero_entries_excluded_from_clusters, {
-    todo!(
-        "tera_scoring::dedup (CM-10): an entry with a gate of zero joins no cluster and takes no rank"
+    // Section 7.5: only the entries with G = 1 take part, and a G = 0 entry has I = 0, so it
+    // joins no cluster, holds no rank, and earns nothing.
+    let seed = [37u8; 32];
+    let keys = [[41u8; 32], [42u8; 32]];
+
+    let entries = [
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-rejected",
+            coldkey: "coldkey-a",
+            canonical_hash: Some("canonical-rejected"),
+            plan_shape_hash: "shape-rejected",
+            gate_ok: false,
+            score: 0.9,
+            hotkey_public_key: &keys[0],
+        },
+        tera_scoring::ScoredEntry {
+            hotkey: "hotkey-accepted",
+            coldkey: "coldkey-a",
+            canonical_hash: Some("canonical-accepted"),
+            plan_shape_hash: "shape-accepted",
+            gate_ok: true,
+            score: 0.5,
+            hotkey_public_key: &keys[1],
+        },
+    ];
+
+    let out = tera_scoring::dedup(&entries, None, false, &seed);
+    assert_eq!(out[0].rank, None, "the entry of G = 0 joins no cluster");
+    assert_eq!(out[0].dedup, 0.0, "the entry of G = 0 keeps no factor");
+    assert_eq!(out[0].score, 0.0, "the entry of G = 0 earns nothing");
+
+    assert_eq!(
+        out[1].rank,
+        Some(1),
+        "the entry of G = 1 is the first of its cluster, even beside a rejected entry of its coldkey"
+    );
+    assert_eq!(
+        out[1].dedup, 1.0,
+        "the entry of G = 1 keeps the whole factor"
+    );
+    assert!(
+        (out[1].score - 0.5).abs() <= tolerance(),
+        "the entry of G = 1 earns {} against the score of 0.5",
+        out[1].score
     );
 });
 

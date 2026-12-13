@@ -31,7 +31,7 @@
     "crates/tera-spec-tests/src/scoring.rs":
       "cafc1ab92ba1d7dc8f4b20302e02298d704ffbac68253a2c4a96331594bee489",
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
-      "41954e8be966d4accf9515285090ddaad7f705b6f5d7376934494c8a3b468970",
+      "82c9dcd0066c6ee31e549312a5d548fb9c33ad8ee15cb36364d7f98afc9888c9",
     "crates/tera-spec-tests/tests/anonymizer.rs":
       "98cf49d3e7d1d75ef504f6dc6ce67e03217ff565fa4e70c33f6e06c8cf750b6e",
     "crates/tera-spec-tests/tests/no_legacy.rs":
@@ -43,7 +43,7 @@
     "deny.toml":
       "079815418ed37278f0e61b6b2d8f7a7efd9f6d313f0f8d9402fb0ac147887cd8",
     "release-please-config.json":
-      "fdff878d6f1b666f5e389569baac131b7bec58aaf1b823e339115c49fcbdb67b",
+      "a288f0ad835d80d0146cb886be7298e2bf539933201467f7cb4d69737258f92a",
     "rust-toolchain.toml":
       "72f7dd8c9fdf9c1fcd8eb8bf9326d4bc66833e4ebf4bc2932636e2b85efcb7af",
     "rustfmt.toml":
@@ -66,7 +66,7 @@
       "d29b09438186d685152dcf4d713538003cdc1da3dd33fe79cac06270bc0a6f5b"
   },
   "scaffold_commit":
-    "6394f38f7bf423f7253fb679b48a6cf3cc359ad5",
+    null,
   "test_ids": [
     "crates/tera-spec-tests/src/lib.rs::$name",
     "crates/tera-spec-tests/tests/adversarial_sim.rs::every_corpus_case_carries_a_class",

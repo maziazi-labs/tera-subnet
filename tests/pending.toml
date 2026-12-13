@@ -47,17 +47,9 @@
 # S2, the index spammer (CM-09, CM-12).
 
 # S3, the copycat (CM-10, CM-13).
-"adversarial_sim::s3_second_in_cluster_gets_tenth_over_rank" = "T-10"
-"adversarial_sim::s3_order_is_deterministic_across_validators" = "T-10"
-"adversarial_sim::s3_champion_copy_gets_zero_unless_plateau" = "T-10"
 
 # S4, the sybil (CM-09, CM-10, CM-11).
-"adversarial_sim::s4_ten_identical_hotkeys_total_bounded" = "T-10"
-"adversarial_sim::s4_same_coldkey_hotkeys_grouped" = "T-10"
 "adversarial_sim::s4_top_k_limits_nonzero_weights_per_round" = "T-11"
-"adversarial_sim::s4_independent_operators_not_collapsed" = "T-10"
-"adversarial_sim::s4_bridging_coldkey_merges_clusters_documented_limit" = "T-10"
-"adversarial_sim::s4_gate_zero_entries_excluded_from_clusters" = "T-09"
 
 # S5, the injection and the resource exhaustion (CM-12, CM-15, CM-19, CM-20).
 "adversarial_sim::s5_guard_bypass_still_blocked_by_reader_role" = "T-15"
