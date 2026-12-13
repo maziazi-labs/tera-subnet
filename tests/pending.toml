@@ -41,11 +41,14 @@
 "adversarial_sim::s1_replayed_previous_round_answer_fails" = "T-16"
 "adversarial_sim::s1_hidden_seed_unavailable_before_deadline" = "T-14"
 "adversarial_sim::s1_public_data_cannot_reproduce_hidden_sets" = "T-14"
-"adversarial_sim::s1_partial_index_with_public_literal_rejected" = "T-12"
 "adversarial_sim::s1_overfit_to_public_params_scores_low" = "T-09"
 "adversarial_sim::s1_empty_anchor_result_redraws_parameters" = "T-14"
 
 # S2, the index spammer (CM-09, CM-12).
+"adversarial_sim::s2_ratio_above_one_zeroes_gate" = "T-09"
+"adversarial_sim::s2_soft_penalty_matches_golden" = "T-09"
+"adversarial_sim::s2_capped_spammer_loses_to_compact_honest" = "T-09"
+"adversarial_sim::s2_no_new_index_means_ratio_zero" = "T-09"
 "adversarial_sim::s2_more_than_three_indexes_rejected_before_sandbox" = "T-12"
 "adversarial_sim::s2_index_on_unreferenced_table_rejected" = "T-12"
 
@@ -68,9 +71,6 @@
 "adversarial_sim::s4_gate_zero_entries_excluded_from_clusters" = "T-09"
 
 # S5, the injection and the resource exhaustion (CM-12, CM-15, CM-19, CM-20).
-"adversarial_sim::s5_reject_corpus" = "T-12"
-"adversarial_sim::s5_accept_corpus" = "T-12"
-"adversarial_sim::s5_index_cases" = "T-12"
 "adversarial_sim::s5_guard_bypass_still_blocked_by_reader_role" = "T-15"
 "adversarial_sim::s5_statement_timeout_and_recovery" = "T-15"
 "adversarial_sim::s5_memory_bomb_contained" = "T-15"
@@ -93,8 +93,6 @@
 "adversarial_sim::s6_empty_round_does_not_submit" = "T-21"
 
 # The index rules of the guard and the coverage of the corpus (CM-12).
-"sql_guard::the_rule_matrix_covers_the_method_and_the_opclass" = "T-12"
-"sql_guard::the_corpus_covers_every_rule_of_the_guard" = "T-12"
 
 # The anonymizer (CM-17).
 "anonymizer::every_anonymizer_case_hides_the_source" = "T-17"
