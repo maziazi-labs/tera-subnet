@@ -11,6 +11,7 @@ documents.
 | `incentive-mechanism/` | The pages of the incentive mechanism: the raw score of a candidate. | CM-09 |
 | `reference/` | Generated pages: `cli.md`, `protocol-api.md`, `sidecar-protocol.md`, `core-functions.md`. | `cargo xtask sync-docs` |
 | `reference/wire.schema.json` | The JSON Schemas of the wire types of section 5.1. | `cargo xtask gen-schema` |
+| `TIMELINE.md` | The calendar of the plan: the release train, the gates, the lanes that run in parallel, and the owner actions with their deadlines. | CM-01a |
 
 Rules for text under `docs/` and `web/`: English with US spelling, no em dash character, the network
 is the "Bittensor testnet (`test`)", and none of the phrases listed in `CONTRIBUTING.md` under
