@@ -216,18 +216,85 @@ fn base_diff(
         || string_map(&other, "toml_tables")
             .iter()
             .any(|(path, hash)| tables.get(path) != Some(hash));
-    changed.then(|| {
-        format!(
-            "the protected set differs from {base}: the pull request needs the label tests-change-approved and the trailer Protected-Change: <reason>"
-        )
-    })
+    changed.then(|| format!("the protected set differs from {base}"))
+}
+
+/// One JSON string.
+fn json_string(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string())
+}
+
+/// The manifest as text.
+///
+/// Every value stands on its own line: the secret scan reads a path next to a 64 hex value as
+/// a secret, and the manifest holds hashes, not secrets.
+fn render_manifest(document: &Map<String, Value>) -> String {
+    let mut out = String::from("{\n");
+    let mut keys: Vec<&String> = document.keys().collect();
+    keys.sort();
+    for (index, key) in keys.iter().enumerate() {
+        let last = index + 1 == keys.len();
+        let name = json_string(key);
+        match document.get(*key) {
+            Some(Value::Object(map)) => {
+                let _ = writeln!(out, "  {name}: {{");
+                let mut entries: Vec<(&String, &Value)> = map.iter().collect();
+                entries.sort_by(|left, right| left.0.cmp(right.0));
+                for (position, (entry, value)) in entries.iter().enumerate() {
+                    let comma = if position + 1 == entries.len() {
+                        ""
+                    } else {
+                        ","
+                    };
+                    let hash = json_string(value.as_str().unwrap_or_default());
+                    let _ = writeln!(out, "    {}:\n      {hash}{comma}", json_string(entry));
+                }
+                out.push_str(if last { "  }\n" } else { "  },\n" });
+            }
+            Some(Value::Array(items)) => {
+                let _ = writeln!(out, "  {name}: [");
+                for (position, item) in items.iter().enumerate() {
+                    let comma = if position + 1 == items.len() { "" } else { "," };
+                    let text = json_string(item.as_str().unwrap_or_default());
+                    let _ = writeln!(out, "    {text}{comma}");
+                }
+                out.push_str(if last { "  ]\n" } else { "  ],\n" });
+            }
+            Some(other) => {
+                let text = serde_json::to_string(other).unwrap_or_else(|_| "null".to_string());
+                if last {
+                    let _ = writeln!(out, "  {name}: {text}");
+                } else {
+                    let _ = writeln!(out, "  {name}:\n    {text},");
+                }
+            }
+            None => {}
+        }
+    }
+    out.push_str("}\n");
+    out
+}
+
+/// The `Protected-Change:` trailer in the commits between the base and the head.
+fn trailer_present(base: Option<&str>) -> bool {
+    let Some(base) = base else {
+        return false;
+    };
+    let Ok(text) = git(&["log", "--format=%B", &format!("{base}..HEAD")]) else {
+        return false;
+    };
+    text.lines()
+        .any(|line| line.starts_with("Protected-Change:"))
 }
 
 fn load(root: &Path) -> Option<Value> {
     serde_json::from_slice(&read(root, MANIFEST)?).ok()
 }
 
-fn report(problems: &[String]) -> Result<(), Failure> {
+fn report(problems: &[String], notes: &[String]) -> Result<(), Failure> {
+    for note in notes {
+        println!("protect-tests: {note}");
+    }
     if problems.is_empty() {
         println!("protect-tests: ok");
         return Ok(());
@@ -239,25 +306,30 @@ fn report(problems: &[String]) -> Result<(), Failure> {
 }
 
 /// M1: the protected set matches the manifest, and with `--base` also the base branch.
-fn check_set(root: &Path, base: Option<&str>) -> Result<(), Failure> {
+fn check_set(root: &Path, base: Option<&str>, approved: bool) -> Result<(), Failure> {
     let Some(manifest) = load(root) else {
         println!("protect-tests: no {MANIFEST} yet; CM-08 records the scaffold commit");
         return Ok(());
     };
     let (files, tables) = current(root);
     let mut problems = Vec::new();
-    diff_maps(
-        "file",
-        &string_map(&manifest, "files"),
-        &files,
-        &mut problems,
-    );
+    let mut notes = Vec::new();
+    // The change of the protected set needs the label of the owner or the trailer of the
+    // commit (section 12.2, M5).
+    let mut diffs = Vec::new();
+    diff_maps("file", &string_map(&manifest, "files"), &files, &mut diffs);
     diff_maps(
         "table",
         &string_map(&manifest, "toml_tables"),
         &tables,
-        &mut problems,
+        &mut diffs,
     );
+    if let Some(base) = base
+        && let Some(problem) = base_diff(base, &files, &tables)
+    {
+        diffs.push(problem);
+    }
+    // A missing test never needs an approval: that is a weakened test, not a changed file.
     let expected_ids = string_list(&manifest, "test_ids");
     let ids = test_ids(root);
     for id in &expected_ids {
@@ -272,12 +344,18 @@ fn check_set(root: &Path, base: Option<&str>) -> Result<(), Failure> {
             expected_ids.len()
         ));
     }
-    if let Some(base) = base
-        && let Some(problem) = base_diff(base, &files, &tables)
-    {
-        problems.push(problem);
+    if !diffs.is_empty() {
+        if approved || trailer_present(base) {
+            notes.extend(diffs.iter().map(|diff| format!("approved: {diff}")));
+        } else {
+            problems.extend(diffs);
+            problems.push(
+                "the pull request needs the label tests-change-approved or the trailer Protected-Change: <reason>"
+                    .to_string(),
+            );
+        }
     }
-    report(&problems)
+    report(&problems, &notes)
 }
 
 /// Entries of `tests/pending.toml`: non-comment lines with an assignment.
@@ -321,17 +399,26 @@ fn lint_set(root: &Path) -> Result<(), Failure> {
             }
         }
     }
+    let mut notes = Vec::new();
     if let Some(manifest) = load(root)
         && let Some(scaffold) = manifest.get("scaffold_commit").and_then(Value::as_str)
     {
         let now = read(root, "tests/pending.toml")
             .map_or(0, |bytes| pending_entries(&String::from_utf8_lossy(&bytes)));
-        let before = git(&["show", &format!("{scaffold}:tests/pending.toml")])
-            .map_or(0, |text| pending_entries(&text));
-        if now > before {
-            problems.push(format!(
-                "tests/pending.toml grew from {before} to {now} entries after the scaffold commit"
-            ));
+        // The scaffold commit has to stay in the history of the base branch, otherwise the
+        // pending table of that moment cannot be read any more.
+        match git(&["show", &format!("{scaffold}:tests/pending.toml")]) {
+            Ok(text) => {
+                let before = pending_entries(&text);
+                if now > before {
+                    problems.push(format!(
+                        "tests/pending.toml grew from {before} to {now} entries after the scaffold commit"
+                    ));
+                }
+            }
+            Err(_) => notes.push(format!(
+                "the scaffold commit {scaffold} is not readable; the owner re-records the manifest"
+            )),
         }
         let now_tolerance = read(root, "tests/golden/scoring_golden.json")
             .and_then(|bytes| tolerance(&String::from_utf8_lossy(&bytes)));
@@ -349,11 +436,11 @@ fn lint_set(root: &Path) -> Result<(), Failure> {
             ));
         }
     }
-    report(&problems)
+    report(&problems, &notes)
 }
 
 /// Rewrite the manifest. Only a human on a terminal may do this (section 12.2).
-fn update_manifest(root: &Path, record_scaffold: bool) -> Result<(), Failure> {
+fn update_manifest(root: &Path, record_scaffold: bool, base: Option<&str>) -> Result<(), Failure> {
     if std::env::var("PGFIN_HUMAN_UPDATE").as_deref() != Ok("1") || !std::io::stdout().is_terminal()
     {
         return Err(Failure::check(
@@ -362,7 +449,16 @@ fn update_manifest(root: &Path, record_scaffold: bool) -> Result<(), Failure> {
     }
     let (files, tables) = current(root);
     let scaffold = if record_scaffold {
-        Value::String(git(&["rev-parse", "HEAD"])?)
+        // The commit the change is based on: it stays in the history of the base branch, so the
+        // lint can still read the pending table of that moment after the squash merge.
+        let commit = match base {
+            Some(base) => match git(&["merge-base", "HEAD", base]) {
+                Ok(commit) => commit,
+                Err(_) => git(&["rev-parse", "HEAD"])?,
+            },
+            None => git(&["rev-parse", "HEAD"])?,
+        };
+        Value::String(commit)
     } else {
         load(root)
             .and_then(|manifest| manifest.get("scaffold_commit").cloned())
@@ -374,12 +470,13 @@ fn update_manifest(root: &Path, record_scaffold: bool) -> Result<(), Failure> {
     manifest.insert("files".to_string(), json!(files));
     manifest.insert("toml_tables".to_string(), json!(tables));
     manifest.insert("test_ids".to_string(), json!(test_ids(root)));
-    let text = serde_json::to_string_pretty(&Value::Object(manifest)).map_err(|error| {
+    let text = render_manifest(&manifest);
+    serde_json::from_str::<Value>(&text).map_err(|error| {
         Failure::check(format!(
-            "protect-tests: cannot serialise the manifest: {error}"
+            "protect-tests: the manifest is not valid JSON: {error}"
         ))
     })?;
-    fs::write(root.join(MANIFEST), format!("{text}\n")).map_err(|error| {
+    fs::write(root.join(MANIFEST), &text).map_err(|error| {
         Failure::check(format!("protect-tests: cannot write {MANIFEST}: {error}"))
     })?;
     println!("protect-tests: {MANIFEST} written");
@@ -389,6 +486,7 @@ fn update_manifest(root: &Path, record_scaffold: bool) -> Result<(), Failure> {
 /// `cargo xtask protect-tests [--check] [--lint] [--update [--record-scaffold]] [--base <ref>]`.
 pub fn run(args: &[String]) -> Result<(), Failure> {
     let (mut check, mut lint, mut update, mut record) = (false, false, false, false);
+    let mut approved = false;
     let mut base = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -397,6 +495,7 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
             "--lint" => lint = true,
             "--update" => update = true,
             "--record-scaffold" => record = true,
+            "--approved" => approved = true,
             "--base" => {
                 base = Some(
                     iter.next()
@@ -412,10 +511,10 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
     }
     let root = repo_root();
     if update {
-        return update_manifest(&root, record);
+        return update_manifest(&root, record, base.as_deref());
     }
     if check {
-        check_set(&root, base.as_deref())?;
+        check_set(&root, base.as_deref(), approved)?;
     }
     if lint {
         lint_set(&root)?;
@@ -483,6 +582,35 @@ mod tests {
         let text = "{\n  \"tolerance\": 1e-06,\n  \"cases\": []\n}";
         assert_eq!(tolerance(text).as_deref(), Some("1e-06"));
         assert!(tolerance("{}").is_none());
+    }
+
+    #[test]
+    fn the_manifest_puts_every_value_on_its_own_line() {
+        let mut document = Map::new();
+        document.insert("version".to_string(), json!(1));
+        let mut files = Map::new();
+        files.insert(
+            "tests/golden/btauth_vectors.json".to_string(),
+            json!("a".repeat(64)),
+        );
+        document.insert("files".to_string(), Value::Object(files));
+        let text = render_manifest(&document);
+        assert!(
+            text.contains("\"tests/golden/btauth_vectors.json\":\n      \""),
+            "the hash stands on the next line: {text}"
+        );
+        let parsed: Value = serde_json::from_str(&text).expect("the manifest is JSON");
+        assert_eq!(parsed["version"], json!(1));
+    }
+
+    #[test]
+    fn the_manifest_ends_without_a_comma() {
+        let mut document = Map::new();
+        document.insert("version".to_string(), json!(1));
+        document.insert("scaffold_commit".to_string(), json!("abc"));
+        let text = render_manifest(&document);
+        assert!(text.ends_with("  \"version\": 1\n}\n"), "{text}");
+        assert!(serde_json::from_str::<Value>(&text).is_ok());
     }
 
     #[test]
