@@ -8,15 +8,6 @@
 # Never add a line after that commit: `cargo xtask protect-tests --lint` fails when this file grows.
 
 # The scoring engine (CM-09 to CM-11): the raw score, the penalties, and the boundaries.
-"scoring_formula::golden_rows_a_to_g_ungated_and_gated" = "T-09"
-"scoring_formula::boundary_r_at_r0_scores_zero" = "T-09"
-"scoring_formula::boundary_r_above_r0_scores_zero" = "T-09"
-"scoring_formula::boundary_c_above_c0_scores_zero" = "T-09"
-"scoring_formula::boundary_index_ratio_quarter_and_one" = "T-09"
-"scoring_formula::boundary_plan_ratio_three" = "T-09"
-"scoring_formula::invalid_anchor_returns_an_error" = "T-09"
-"scoring_formula::score_is_bounded_and_monotone" = "T-09"
-"scoring_formula::penalty_terms_are_monotone" = "T-09"
 
 # The deduplication and the clusters (CM-10).
 "scoring_formula::dedup_order_is_deterministic" = "T-10"
@@ -56,11 +47,7 @@
 
 # S2, the index spammer (CM-09, CM-12).
 "adversarial_sim::s2_more_than_three_indexes_rejected_before_sandbox" = "T-12"
-"adversarial_sim::s2_ratio_above_one_zeroes_gate" = "T-09"
-"adversarial_sim::s2_soft_penalty_matches_golden" = "T-09"
-"adversarial_sim::s2_capped_spammer_loses_to_compact_honest" = "T-09"
 "adversarial_sim::s2_index_on_unreferenced_table_rejected" = "T-12"
-"adversarial_sim::s2_no_new_index_means_ratio_zero" = "T-09"
 
 # S3, the copycat (CM-10, CM-13).
 "adversarial_sim::s3_cosmetic_changes_same_canonical_hash" = "T-13"
@@ -104,7 +91,6 @@
 "adversarial_sim::s6_live_commit_reveal_flag_enabled" = "T-21"
 "adversarial_sim::s6_ema_keyed_by_hotkey_and_reset_on_uid_recycle" = "T-11"
 "adversarial_sim::s6_empty_round_does_not_submit" = "T-21"
-"adversarial_sim::s6_scoring_uses_libm_only" = "T-09"
 
 # The index rules of the guard and the coverage of the corpus (CM-12).
 "sql_guard::the_rule_matrix_covers_the_method_and_the_opclass" = "T-12"

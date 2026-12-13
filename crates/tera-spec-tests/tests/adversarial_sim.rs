@@ -1,14 +1,16 @@
 //! The six mandatory adversarial scenarios of the test-first plan
 //! (Dokumentasi.md section 11.1, 51 test cases).
 //!
-//! Every test of this file is pending: the code they cover is built by CM-09 to CM-21.
-//! The body of a pending test panics until the feature lands; the macro of the crate turns
-//! that into a pass and fails the run when a pending test starts to pass, so that the line
-//! in `tests/pending.toml` goes in the same pull request as the feature (section 12.3).
+//! Every test of this file is pending but the five of the scoring: the code they cover is built
+//! by CM-09 to CM-21. The body of a pending test panics until the feature lands; the macro of
+//! the crate turns that into a pass and fails the run when a pending test starts to pass, so
+//! that the line in `tests/pending.toml` goes in the same pull request as the feature
+//! (section 12.3).
 //!
 //! The corpus cases of `tests/golden/sql_attack_corpus.json` and the parameter vectors of
 //! `tests/golden/prng_vectors.json` are read from the files, never written as literals.
 
+use tera_spec_tests::scoring::{case_of, score_of, scoring_golden, scoring_sources, tolerance};
 use tera_spec_tests::spec_test;
 
 // S1: the reward hacker. A candidate that copies the answer instead of computing it.
@@ -76,20 +78,114 @@ spec_test!(s2_more_than_three_indexes_rejected_before_sandbox, {
 });
 
 spec_test!(s2_ratio_above_one_zeroes_gate, {
-    todo!(
-        "the evaluator of section 8.4 step 4 (CM-16): an index ratio of 2.0 is an INDEX_SIZE_HARD_CAP and the entry has I = 0"
+    let tolerance = tolerance();
+    let reason = tera_scoring::hard_cap_reason(2.0).expect("an index ratio of two is a hard cap");
+    assert_eq!(reason.as_str(), "INDEX_SIZE_HARD_CAP");
+
+    let golden = scoring_golden();
+    let spammer = case_of(&golden, "C spammer");
+    let ratio = spammer["index_ratio"]
+        .as_f64()
+        .expect("the case holds the index ratio");
+    assert!(
+        tera_scoring::hard_cap_reason(ratio).is_some(),
+        "the index ratio {ratio} of the spammer is a hard cap"
     );
+
+    let score = score_of(&spammer, false);
+    assert!(
+        score.abs() <= tolerance,
+        "the gated spammer has the score {score}"
+    );
+
+    let cases = golden["index_ratio_cases"]
+        .as_array()
+        .expect("the golden file holds the cases of the index ratio");
+    for case in cases {
+        let ratio = case["index_ratio"]
+            .as_f64()
+            .expect("the case holds the index ratio");
+        let expected = case["reason"].as_str();
+        let found = tera_scoring::hard_cap_reason(ratio).map(|reason| reason.as_str().to_owned());
+        assert_eq!(
+            found.as_deref(),
+            expected,
+            "the index ratio {ratio} holds the reason {expected:?}"
+        );
+    }
 });
 
 spec_test!(s2_soft_penalty_matches_golden, {
-    todo!(
-        "tera_scoring::raw_score (CM-09): the soft penalty X holds the golden values X(0.5) = 0.882497 and X(1.0) = 0.687289 within the tolerance of the golden file"
-    );
+    let golden = scoring_golden();
+    let tolerance = golden["tolerance"]
+        .as_f64()
+        .expect("the golden file holds the tolerance");
+    let x_values = golden["x_values"]
+        .as_object()
+        .expect("the golden file holds the soft penalties of the index");
+
+    for ratio in ["0.5", "1.0"] {
+        let expected = x_values[ratio]
+            .as_f64()
+            .expect("the golden file holds the soft penalty of the index");
+        let x = tera_scoring::x_penalty(
+            ratio
+                .parse::<f64>()
+                .expect("the key of the golden file is a number"),
+        );
+        assert!(
+            (x - expected).abs() <= tolerance,
+            "the soft penalty of the index ratio {ratio} is {x}, the golden file holds {expected}"
+        );
+    }
 });
 
 spec_test!(s2_capped_spammer_loses_to_compact_honest, {
-    todo!(
-        "tera_scoring::raw_score (CM-09): the capped spammer of case C is gated to zero and loses against the compact honest case D at 0.5, while the case G at 0.549831 and a ratio of 1.0 stays above D as the known residual R-14"
+    let golden = scoring_golden();
+    let tolerance = golden["tolerance"]
+        .as_f64()
+        .expect("the golden file holds the tolerance");
+    let spammer = case_of(&golden, "C spammer");
+    let honest = case_of(&golden, "D compact honest");
+    let capped = case_of(&golden, "G capped spammer");
+
+    let gated_spammer = score_of(&spammer, false);
+    assert!(
+        gated_spammer.abs() <= tolerance,
+        "the gated spammer has the score {gated_spammer}"
+    );
+
+    let honest_score = score_of(&honest, true);
+    let expected_honest = honest["i_ungated"]
+        .as_f64()
+        .expect("the case holds the score of the compact honest case");
+    assert!(
+        (honest_score - expected_honest).abs() <= tolerance,
+        "the compact honest case has the score {honest_score}, the golden file holds {expected_honest}"
+    );
+    assert!(
+        gated_spammer < honest_score,
+        "the gated spammer has the score {gated_spammer}, the compact honest case has {honest_score}"
+    );
+
+    let ratio = capped["index_ratio"]
+        .as_f64()
+        .expect("the case holds the index ratio");
+    assert!(
+        tera_scoring::hard_cap_reason(ratio).is_none(),
+        "the index ratio {ratio} of the case G is not a hard cap"
+    );
+    let capped_score = score_of(&capped, true);
+    let expected_capped = capped["i_ungated"]
+        .as_f64()
+        .expect("the case holds the score of the capped spammer");
+    assert!(
+        (capped_score - expected_capped).abs() <= tolerance,
+        "the capped spammer of the case G has the score {capped_score}, the golden file holds {expected_capped}"
+    );
+    assert!(
+        capped_score > honest_score,
+        "the capped spammer of the case G has the score {capped_score}, the compact honest case has {honest_score}: the residual R-14"
     );
 });
 
@@ -100,8 +196,33 @@ spec_test!(s2_index_on_unreferenced_table_rejected, {
 });
 
 spec_test!(s2_no_new_index_means_ratio_zero, {
-    todo!(
-        "the evaluator of section 8.4 step 4 (CM-16) and the raw score (CM-09): a candidate without a new index has an index ratio of 0.0 and a soft penalty X of 1.0, without a division by zero"
+    let golden = scoring_golden();
+    let tolerance = golden["tolerance"]
+        .as_f64()
+        .expect("the golden file holds the tolerance");
+
+    let x = tera_scoring::x_penalty(0.0);
+    assert!(
+        (x - 1.0).abs() <= tolerance,
+        "the soft penalty of the index ratio of zero is {x}"
+    );
+    let p = tera_scoring::p_penalty(0.0);
+    assert!(
+        (p - 1.0).abs() <= tolerance,
+        "the soft penalty of a plan of no node is {p}"
+    );
+
+    let honest = case_of(&golden, "A honest");
+    let expected = honest["i_ungated"]
+        .as_f64()
+        .expect("the case holds the score of the honest case");
+    let mut without_index = honest.clone();
+    without_index["index_ratio"] = serde_json::json!(0.0);
+    without_index["l_over_l0"] = serde_json::json!(0);
+    let score = score_of(&without_index, true);
+    assert!(
+        (score - expected).abs() <= tolerance,
+        "a candidate without a new index has the score {score}, the honest case has {expected}"
     );
 });
 
@@ -324,9 +445,63 @@ spec_test!(s6_empty_round_does_not_submit, {
 });
 
 spec_test!(s6_scoring_uses_libm_only, {
-    todo!(
-        "tera_scoring (CM-09): the sources of the crate hold no call of f64::exp, powf, powi, or ln, and the golden values hold within the tolerance of the golden file"
-    );
+    let forbidden = [
+        "f64::exp",
+        "f64::powf",
+        "f64::powi",
+        "f64::ln",
+        "powf(",
+        "powi(",
+        ".ln(",
+    ];
+    for path in scoring_sources() {
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("the source {}: {error}", path.display()));
+        for pattern in forbidden {
+            assert!(
+                !text.contains(pattern),
+                "the source {} holds the forbidden call {pattern}",
+                path.display()
+            );
+        }
+    }
+
+    let golden = scoring_golden();
+    let tolerance = golden["tolerance"]
+        .as_f64()
+        .expect("the golden file holds the tolerance");
+    for (key, expected) in golden["x_values"]
+        .as_object()
+        .expect("the golden file holds the soft penalties of the index")
+    {
+        let ratio = key
+            .parse::<f64>()
+            .expect("the key of the golden file is a number");
+        let x = tera_scoring::x_penalty(ratio);
+        let expected = expected
+            .as_f64()
+            .expect("the golden file holds the soft penalty of the index");
+        assert!(
+            (x - expected).abs() <= tolerance,
+            "the soft penalty of the index ratio {ratio} is {x}, the golden file holds {expected}"
+        );
+    }
+    for (key, expected) in golden["p_values"]
+        .as_object()
+        .expect("the golden file holds the soft penalties of the plan")
+    {
+        let ratio = key
+            .parse::<f64>()
+            .expect("the key of the golden file is a number");
+        let p = tera_scoring::p_penalty(ratio);
+        let expected = expected
+            .as_f64()
+            .expect("the golden file holds the soft penalty of the plan");
+        assert!(
+            (p - expected).abs() <= tolerance,
+            "the soft penalty of the plan ratio {ratio} is {p}, the golden file holds {expected}"
+        );
+    }
 });
 
 /// Every case of the corpus carries the class that S5-c groups by, so that the test of
