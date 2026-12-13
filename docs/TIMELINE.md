@@ -25,7 +25,7 @@ to `docs/FINDINGS.md`.
 | 2026-12-31 | `0.3.0`, gate `make verify-full` | the task specs of #14 and the sandbox of #15 are green, the miner service of #19 is green and the evaluator of #16 is green; the Docker integration suite is green and a local round with two miners ends with a round record |
 | 2027-01-03 | `0.4.0`, gate `scripts/check_testnet.sh --soak` | the anonymizer of #17 and the maintainability gate of #18 are green, the miner client of #20 and the weight setter of #21 are green; ten rounds with three miners end with revealed weights. The gate needs the three x86_64 miner hosts and the arm64 validator of owner action #32, and the subnet of owner action #28; they have to be ready before 2026-12-23, because the organizer is away from 23 December to 3 January |
 | 2027-01-08 and 2027-01-11 | `1.0.0-rc.1`, gate `cargo xtask sync-docs --check`, then `1.0.0`, gate `make verify-full` | the release assets and the GHCR images of #22, the empirical harness of #23, the documentation of #24 and the benchmarks page of #26 are green; the README carries the evidence table and the portal is deployed; every Must item is done, `docs/FINDINGS.md` is current and no pending entry is left |
-| 2027-01-12 22:59 WIB | the submission of HackQuest closes | the pitch deck and the demo video of owner action #34 are done; the subnet, the miners, the validator and the portal stay live until the announcement on 2027-01-19 |
+| 2027-01-12 22:59 WIB | the submission of HackQuest closes | owner action #36 sends the submission, and the pitch deck and the demo video of owner action #34 are done before it; the subnet, the miners, the validator and the portal stay live until the announcement on 2027-01-19 |
 
 ## The lanes that run in parallel
 
