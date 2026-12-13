@@ -1,0 +1,209 @@
+//! The client of the miner HTTP service (Dokumentasi.md section 6.6).
+//!
+//! The endpoint comes from the metagraph and the miner controls it, so the client
+//! refuses the addresses that may point back into the validator's own network, it
+//! follows no redirect, it reads at most 256 KiB, and it signs a fresh nonce for
+//! every attempt through the sidecar.
+
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use tera_core::error::RejectReason;
+use tera_core::types::MinerFailure;
+use tera_core::wire::{OptimizeRequest, OptimizeResponse};
+use tera_sidecar_client::{Sidecar, SidecarError};
+
+/// The target of the signed request; the miner signs the same string.
+pub const OPTIMIZE_TARGET: &str = "/v1/optimize";
+
+/// The most bytes the answer of a miner may have.
+pub const MAX_RESPONSE_BYTES: usize = 256 * 1024;
+
+/// A miner the validator can talk to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MinerEndpoint {
+    /// The hotkey of the miner; the request is signed for it.
+    pub hotkey: String,
+    /// The address the miner serves on.
+    pub address: SocketAddr,
+}
+
+/// The client of the miner HTTP service.
+pub struct MinerClient {
+    http: reqwest::Client,
+    sidecar: Arc<dyn Sidecar>,
+    allow_private: bool,
+    timeout: Duration,
+}
+
+impl MinerClient {
+    /// Build the client.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the HTTP client cannot be built, which happens only when the TLS
+    /// backend is missing; the client of the skeleton speaks plain HTTP.
+    #[must_use]
+    pub fn new(sidecar: Arc<dyn Sidecar>, allow_private: bool, timeout: Duration) -> Self {
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(timeout)
+            .build()
+            .expect("the HTTP client of the miner builds");
+        Self {
+            http,
+            sidecar,
+            allow_private,
+            timeout,
+        }
+    }
+
+    /// The time budget of one request.
+    #[must_use]
+    pub fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
+    /// Send the request to the miner and read the answer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MinerFailure`] when the miner cannot be reached, does not answer in
+    /// time, answers with an HTTP failure, or answers with something that is not a
+    /// valid response of the round.
+    pub async fn optimize(
+        &self,
+        endpoint: &MinerEndpoint,
+        request: &OptimizeRequest,
+    ) -> Result<OptimizeResponse, MinerFailure> {
+        if !self.allow_private && !is_public(endpoint.address.ip()) {
+            return Err(MinerFailure {
+                reason: RejectReason::MinerUnreachable,
+                detail: format!(
+                    "the address {} is not public; set PGFIN_ALLOW_PRIVATE_MINERS=1 for local development",
+                    endpoint.address.ip()
+                ),
+            });
+        }
+
+        let body = serde_json::to_vec(request).map_err(|error| MinerFailure {
+            reason: RejectReason::ResponseInvalid,
+            detail: format!("the request cannot be serialized: {error}"),
+        })?;
+
+        let headers = self
+            .sidecar
+            .sign_request("POST", OPTIMIZE_TARGET, &body, &endpoint.hotkey)
+            .await
+            .map_err(|error| match error {
+                SidecarError::Timeout(_) => MinerFailure {
+                    reason: RejectReason::MinerTimeout,
+                    detail: format!("the sidecar did not sign the request in time: {error}"),
+                },
+                other => MinerFailure {
+                    reason: RejectReason::MinerUnreachable,
+                    detail: format!("the sidecar did not sign the request: {other}"),
+                },
+            })?;
+
+        let mut builder = self
+            .http
+            .post(format!("http://{}{OPTIMIZE_TARGET}", endpoint.address))
+            .header(reqwest::header::CONTENT_TYPE, "application/json");
+        for (name, value) in &headers {
+            builder = builder.header(name, value);
+        }
+
+        let response = builder.body(body).send().await.map_err(|error| {
+            if error.is_timeout() {
+                MinerFailure {
+                    reason: RejectReason::MinerTimeout,
+                    detail: format!("the miner did not answer in time: {error}"),
+                }
+            } else {
+                MinerFailure {
+                    reason: RejectReason::MinerUnreachable,
+                    detail: format!("the miner is not reachable: {error}"),
+                }
+            }
+        })?;
+
+        let status = response.status();
+        if !status.is_success() {
+            return Err(MinerFailure {
+                reason: RejectReason::MinerHttpError,
+                detail: format!("the miner answered with {status}"),
+            });
+        }
+
+        let mut buffer = Vec::new();
+        let mut stream = response;
+        while let Some(chunk) = stream.chunk().await.map_err(|error| MinerFailure {
+            reason: RejectReason::MinerHttpError,
+            detail: format!("the answer of the miner broke: {error}"),
+        })? {
+            if buffer.len() + chunk.len() > MAX_RESPONSE_BYTES {
+                return Err(MinerFailure {
+                    reason: RejectReason::ResponseInvalid,
+                    detail: format!(
+                        "the answer of the miner is larger than {MAX_RESPONSE_BYTES} bytes"
+                    ),
+                });
+            }
+            buffer.extend_from_slice(&chunk);
+        }
+
+        let response: OptimizeResponse =
+            serde_json::from_slice(&buffer).map_err(|error| MinerFailure {
+                reason: RejectReason::ResponseInvalid,
+                detail: format!("the answer of the miner is not a valid response: {error}"),
+            })?;
+
+        if response.task_id != request.task_id || response.round_id != request.round_id {
+            return Err(MinerFailure {
+                reason: RejectReason::ResponseInvalid,
+                detail: format!(
+                    "the answer belongs to the task {} of the round {}, not to the task {} of the round {}",
+                    response.task_id, response.round_id, request.task_id, request.round_id
+                ),
+            });
+        }
+
+        response.validate().map_err(|error| MinerFailure {
+            reason: RejectReason::ResponseInvalid,
+            detail: format!("the answer of the miner is not valid: {error}"),
+        })?;
+
+        Ok(response)
+    }
+}
+
+/// Whether the address may be reached from outside, as section 6.6 asks.
+#[must_use]
+pub fn is_public(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => {
+            !v4.is_loopback()
+                && !v4.is_private()
+                && !v4.is_link_local()
+                && !v4.is_multicast()
+                && !v4.is_unspecified()
+                && !v4.is_broadcast()
+                && !is_cgnat(v4)
+        }
+        IpAddr::V6(v6) => {
+            !v6.is_loopback()
+                && !v6.is_unique_local()
+                && !v6.is_unicast_link_local()
+                && !v6.is_multicast()
+                && !v6.is_unspecified()
+        }
+    }
+}
+
+/// Whether the address is in the range 100.64.0.0/10, the carrier grade NAT.
+fn is_cgnat(address: Ipv4Addr) -> bool {
+    let octets = address.octets();
+    octets[0] == 100 && (octets[1] & 0b1100_0000) == 0b0100_0000
+}
