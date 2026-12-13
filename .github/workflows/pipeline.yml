@@ -279,7 +279,12 @@ jobs:
     uses: maziazi-labs/ci-templates/.github/workflows/cd-versioning.yml@v1.5.0
     with:
       use-self-hosted: false
-      release-type: simple
+      # Empty on purpose: the action builds the manifest from its inputs and ignores
+      # release-please-config.json whenever `release-type` is set, so `extra-files` never
+      # reached Cargo.toml or sidecar/pyproject.toml. An empty value makes the action read
+      # the configuration file. The description of the input in the reusable workflow says
+      # the opposite and is wrong for action v5 (issue #70).
+      release-type: ""
     secrets: inherit
     permissions:
       contents: write
