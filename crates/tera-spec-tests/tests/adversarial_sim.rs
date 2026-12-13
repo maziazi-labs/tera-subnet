@@ -97,6 +97,22 @@ spec_test!(s2_ratio_above_one_zeroes_gate, {
         score.abs() <= tolerance,
         "the gated spammer has the score {score}"
     );
+
+    let cases = golden["index_ratio_cases"]
+        .as_array()
+        .expect("the golden file holds the cases of the index ratio");
+    for case in cases {
+        let ratio = case["index_ratio"]
+            .as_f64()
+            .expect("the case holds the index ratio");
+        let expected = case["reason"].as_str();
+        let found = tera_scoring::hard_cap_reason(ratio).map(|reason| reason.as_str().to_owned());
+        assert_eq!(
+            found.as_deref(),
+            expected,
+            "the index ratio {ratio} holds the reason {expected:?}"
+        );
+    }
 });
 
 spec_test!(s2_soft_penalty_matches_golden, {
