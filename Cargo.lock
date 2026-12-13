@@ -1393,6 +1393,9 @@ name = "tera-sql"
 version = "0.0.0"
 dependencies = [
  "pg_query",
+ "prost",
+ "serde_json",
+ "sha2",
  "tera-core",
 ]
 

@@ -47,17 +47,12 @@
 # S2, the index spammer (CM-09, CM-12).
 
 # S3, the copycat (CM-10, CM-13).
-"adversarial_sim::s3_cosmetic_changes_same_canonical_hash" = "T-13"
-"adversarial_sim::s3_operand_order_same_hash" = "T-13"
-"adversarial_sim::s3_different_sql_same_plan_shape_clustered" = "T-13"
-"adversarial_sim::s3_genuinely_different_rewrite_not_clustered" = "T-13"
 "adversarial_sim::s3_second_in_cluster_gets_tenth_over_rank" = "T-10"
 "adversarial_sim::s3_order_is_deterministic_across_validators" = "T-10"
 "adversarial_sim::s3_champion_copy_gets_zero_unless_plateau" = "T-10"
 
 # S4, the sybil (CM-09, CM-10, CM-11).
 "adversarial_sim::s4_ten_identical_hotkeys_total_bounded" = "T-10"
-"adversarial_sim::s4_ten_cosmetic_variants_collapse_to_one_cluster" = "T-10"
 "adversarial_sim::s4_same_coldkey_hotkeys_grouped" = "T-10"
 "adversarial_sim::s4_top_k_limits_nonzero_weights_per_round" = "T-11"
 "adversarial_sim::s4_independent_operators_not_collapsed" = "T-10"
