@@ -1,0 +1,17 @@
+{
+  "schema_version": "0.0.0-placeholder",
+  "network": "test",
+  "netuid": 0,
+  "taostats_url": "https://taostats.io",
+  "snapshot_block": 0,
+  "snapshot_at": "2026-12-13T00:00:00Z",
+  "hyperparameters": {
+    "commit_reveal_weights_enabled": false,
+    "tempo": 0,
+    "max_allowed_uids": 0,
+    "yuma": "v2"
+  },
+  "ghcr_image": "ghcr.io/maziazi-labs/tera-subnet",
+  "release_tag": "not measured yet",
+  "neurons_count": 0
+}

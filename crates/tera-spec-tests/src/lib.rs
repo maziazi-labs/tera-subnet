@@ -10,6 +10,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub mod fakes;
+
 /// The root of the repository, from the manifest of this crate.
 #[must_use]
 pub fn repo_root() -> PathBuf {
