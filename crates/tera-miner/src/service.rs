@@ -123,6 +123,15 @@ impl MinerState {
         Ok(snapshot)
     }
 
+    /// Read the chain before the signature is checked.
+    ///
+    /// The sidecar trusts the sender schemes of the metagraph only after the snapshot
+    /// has been read (section 2.4, rule 2). A verifier without them refuses every
+    /// request with `AUTH_BAD_SIGNATURE`, so the chain is read first.
+    async fn prepare_trust(&self) -> Result<(), ApiError> {
+        self.snapshot().await.map(|_| ())
+    }
+
     /// Verify the signature of the request and return the hotkey of the caller.
     async fn verify(
         &self,
@@ -288,6 +297,10 @@ async fn optimize(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     let target = target_of(&uri);
+    state
+        .prepare_trust()
+        .await
+        .map_err(|error| error.with_request_id(request_id.to_string()))?;
     let hotkey = state
         .verify(&method, &target, &headers, &body)
         .await

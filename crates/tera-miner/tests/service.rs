@@ -4,6 +4,7 @@
 //! chain are needed.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -28,6 +29,10 @@ struct TestSidecar {
     permit: bool,
     auth_failure: Option<AuthError>,
     verified: Mutex<Vec<String>>,
+    /// Whether the trusted sender schemes of the metagraph are loaded.
+    trust_loaded: AtomicBool,
+    /// Whether the sidecar refuses a signature before the snapshot is read.
+    require_trust: bool,
 }
 
 impl TestSidecar {
@@ -37,6 +42,17 @@ impl TestSidecar {
             permit,
             auth_failure: None,
             verified: Mutex::new(Vec::new()),
+            trust_loaded: AtomicBool::new(false),
+            require_trust: false,
+        }
+    }
+
+    /// A sidecar that refuses every signature until the metagraph is read, the way
+    /// the sidecar of the SDK behaves when no sender scheme is trusted yet.
+    fn with_required_trust() -> Self {
+        Self {
+            require_trust: true,
+            ..Self::new(CALLER, true)
         }
     }
 
@@ -101,6 +117,9 @@ impl Sidecar for TestSidecar {
             .lock()
             .expect("the lock of the fake is not poisoned")
             .push("verify".to_string());
+        if self.require_trust && !self.trust_loaded.load(Ordering::SeqCst) {
+            return Err(AuthError::BadSignature);
+        }
         match &self.auth_failure {
             Some(error) => Err(error.clone()),
             None => Ok(self.caller.clone()),
@@ -108,6 +127,7 @@ impl Sidecar for TestSidecar {
     }
 
     async fn sync_chain(&self, _req: SyncRequest) -> Result<ChainSnapshot, SidecarError> {
+        self.trust_loaded.store(true, Ordering::SeqCst);
         Ok(self.snapshot())
     }
 
@@ -207,6 +227,25 @@ async fn a_signed_request_gets_the_baseline_back() {
     assert_eq!(
         body["solution"]["new_indexes"].as_array().map(Vec::len),
         Some(0)
+    );
+}
+
+#[tokio::test]
+async fn the_chain_is_read_before_the_signature_is_checked() {
+    // The sidecar trusts the sender schemes of the metagraph only after the chain
+    // has been read (section 2.4, rule 2). A verifier without them refuses every
+    // request, so the miner reads the chain before it checks the signature.
+    let sidecar = Arc::new(TestSidecar::with_required_trust());
+    let response = app(sidecar)
+        .oneshot(post(&valid_request()))
+        .await
+        .expect("the router answers");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = body_of(response).await;
+    assert_eq!(
+        body["solution"]["rewritten_sql"],
+        "SELECT 1 AS anchor LIMIT $1"
     );
 }
 
