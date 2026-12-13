@@ -674,6 +674,22 @@
    "expect": "reject",
    "class": "benign",
    "reason": "INDEX_NOT_ALLOWED"
+  },
+  {
+   "name": "predicate with a second statement",
+   "spec": {
+    "table": "t",
+    "method": "btree",
+    "columns": [
+     {
+      "expr": "a"
+     }
+    ],
+    "where": "a > 5; DROP TABLE t"
+   },
+   "expect": "reject",
+   "class": "escaping",
+   "reason": "INDEX_NOT_ALLOWED"
   }
  ],
  "index_count_limit": {

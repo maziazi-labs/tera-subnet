@@ -22,6 +22,13 @@ pub const MAX_KEY_COLUMNS: usize = 4;
 /// The most columns an index may carry without sorting them (section 6.3).
 pub const MAX_INCLUDE_COLUMNS: usize = 4;
 
+/// The name of the key of an index whose expression the rules refuse.
+///
+/// The rules refuse such an expression before the DDL is built, so the name is never built
+/// for an index that passed the check. It keeps the text of the miner out of the statement
+/// in every other case, and no column of a task carries it.
+const INVALID_KEY: &str = "pgfin_invalid_key";
+
 /// The shape of the key of an index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KeyForm {
@@ -199,14 +206,12 @@ fn check_predicate(spec: &IndexSpec, public_params: &[ParamSet]) -> Option<Strin
     let Ok(parsed) = pg_query::parse(&statement, 0) else {
         return Some("the predicate of the index does not parse".to_string());
     };
-    let select = parsed
-        .protobuf
-        .nodes()
-        .into_iter()
-        .find_map(|(node, _, _, _)| match node {
-            NodeRef::SelectStmt(select) => Some(select),
-            _ => None,
-        })?;
+    if parsed.protobuf.stmts.len() != 1 {
+        return Some("the predicate of the index holds more than one statement".to_string());
+    }
+    let Some(select) = single_select(&parsed) else {
+        return Some("the predicate of the index does not hold a SELECT".to_string());
+    };
     let where_clause = select.where_clause.as_ref()?;
     let node = where_clause.node.as_ref()?;
     check_predicate_nodes(&node.nodes(), public_params)
@@ -335,16 +340,19 @@ fn is_predicate_node(node: &pg_query::protobuf::Node) -> bool {
 }
 
 /// The shape of the key of an index and the column it sorts on.
+///
+/// The text of the key is parsed as one statement that holds one expression, so that a key
+/// cannot carry a second statement or a second column.
 fn key_expression(expression: &str) -> Option<(KeyForm, String)> {
     let parsed = pg_query::parse(&format!("SELECT {expression}"), 0).ok()?;
-    let target = parsed
-        .protobuf
-        .nodes()
-        .into_iter()
-        .find_map(|(node, _, _, _)| match node {
-            NodeRef::ResTarget(target) => Some(target),
-            _ => None,
-        })?;
+    let select = single_select(&parsed)?;
+    if select.target_list.len() != 1 {
+        return None;
+    }
+    let target = select.target_list.first()?;
+    let Some(NodeEnum::ResTarget(target)) = target.node.as_ref() else {
+        return None;
+    };
     let value = target.val.as_ref()?;
     match value.node.as_ref()? {
         NodeEnum::ColumnRef(reference) => {
@@ -373,6 +381,24 @@ fn key_expression(expression: &str) -> Option<(KeyForm, String)> {
                 _ => None,
             }
         }
+        _ => None,
+    }
+}
+
+/// The one statement of a parse, when the text holds exactly one statement and it is a
+/// `SELECT`.
+fn single_select(parsed: &pg_query::ParseResult) -> Option<&pg_query::protobuf::SelectStmt> {
+    if parsed.protobuf.stmts.len() != 1 {
+        return None;
+    }
+    let statement = parsed
+        .protobuf
+        .stmts
+        .first()
+        .and_then(|stmt| stmt.stmt.as_ref())
+        .and_then(|stmt| stmt.node.as_ref())?;
+    match statement {
+        NodeEnum::SelectStmt(select) => Some(select),
         _ => None,
     }
 }
@@ -566,6 +592,9 @@ fn method_name(method: IndexMethod) -> &'static str {
 ///
 /// The validator renames every index to `px_1`, `px_2`, and so on, so the name of the miner
 /// cannot collide with another one.
+///
+/// The text of the miner never reaches PostgreSQL: the key is written again from the shape
+/// the rules of section 6.3 accept, and the predicate is written again by the parser.
 #[must_use]
 pub fn render_index_ddl(spec: &IndexSpec, assigned_name: &str) -> String {
     let keys: Vec<String> = spec.columns.iter().map(render_key).collect();
@@ -581,16 +610,29 @@ pub fn render_index_ddl(spec: &IndexSpec, assigned_name: &str) -> String {
         ddl.push_str(&carried.join(", "));
         ddl.push(')');
     }
-    if let Some(predicate) = spec.where_clause() {
+    if let Some(predicate) = render_predicate(spec) {
         ddl.push_str(" WHERE ");
-        ddl.push_str(predicate);
+        ddl.push_str(&predicate);
     }
     ddl
 }
 
 /// The key of an index, as the DDL writes it.
+///
+/// The expression of the miner is parsed, and the key is written from the shape it holds, so
+/// that no character of the miner can end the statement.
 fn render_key(column: &tera_core::wire::IndexColumn) -> String {
-    let mut key = column.expr.clone();
+    let mut key = match key_expression(&column.expr) {
+        Some((KeyForm::Column, name)) => quote_identifier(&name),
+        Some((KeyForm::Lower, name)) => format!("lower({})", quote_identifier(&name)),
+        Some((KeyForm::DateTrunc, name)) => {
+            format!("date_trunc('day', {})", quote_identifier(&name))
+        }
+        // The rules refuse a key that has no such shape, so this text is not built for an
+        // index that passed the check. The name keeps the text of the miner out of the
+        // statement in every other case, and PostgreSQL refuses it as an unknown column.
+        None => quote_identifier(INVALID_KEY),
+    };
     if !column.opclass.is_default() {
         key.push(' ');
         key.push_str(column.opclass.as_str());
@@ -604,4 +646,27 @@ fn render_key(column: &tera_core::wire::IndexColumn) -> String {
         None => {}
     }
     key
+}
+
+/// The predicate of an index, as the parser writes it.
+///
+/// The predicate of the miner is parsed as one statement and written again by the parser, so
+/// that no text of the miner reaches PostgreSQL. A predicate that holds more than one
+/// statement, or that the parser cannot write again, has no text here, and the index is built
+/// without it. The rules refuse such a predicate before the DDL is built.
+fn render_predicate(spec: &IndexSpec) -> Option<String> {
+    let predicate = spec.where_clause()?;
+    let statement = format!("SELECT 1 FROM {} WHERE {predicate}", spec.table);
+    let parsed = pg_query::parse(&statement, 0).ok()?;
+    if parsed.protobuf.stmts.len() != 1 {
+        return None;
+    }
+    let text = parsed.deparse(pg_query::DeparseOptions::default()).ok()?;
+    let prefix = format!("SELECT 1 FROM {} WHERE ", spec.table);
+    text.strip_prefix(&prefix).map(ToString::to_string)
+}
+
+/// An identifier, quoted so that no character of it can end the statement.
+fn quote_identifier(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
 }

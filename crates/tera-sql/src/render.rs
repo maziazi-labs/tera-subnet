@@ -66,6 +66,102 @@ pub fn render_with_params(
         .map_err(|error| RenderError::Parse(error.to_string()))
 }
 
+/// Write the values into the tree of one expression.
+fn substitute_expression(
+    kind: &NodeEnum,
+    values: &BTreeMap<i32, (Literal, PgType)>,
+) -> Result<NodeEnum, RenderError> {
+    let rebuilt = match kind {
+        NodeEnum::AExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.lexpr = substitute_box(expression.lexpr.as_deref(), values)?;
+            expression.rexpr = substitute_box(expression.rexpr.as_deref(), values)?;
+            NodeEnum::AExpr(expression)
+        }
+        NodeEnum::BoolExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.args = substitute_list(&expression.args, values)?;
+            NodeEnum::BoolExpr(expression)
+        }
+        NodeEnum::NullTest(test) => {
+            let mut test = test.clone();
+            test.arg = substitute_box(test.arg.as_deref(), values)?;
+            NodeEnum::NullTest(test)
+        }
+        NodeEnum::TypeCast(cast) => {
+            let mut cast = cast.clone();
+            cast.arg = substitute_box(cast.arg.as_deref(), values)?;
+            NodeEnum::TypeCast(cast)
+        }
+        NodeEnum::FuncCall(call) => {
+            let mut call = call.clone();
+            call.args = substitute_list(&call.args, values)?;
+            call.agg_order = substitute_list(&call.agg_order, values)?;
+            NodeEnum::FuncCall(call)
+        }
+        NodeEnum::CaseExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.arg = substitute_box(expression.arg.as_deref(), values)?;
+            expression.args = substitute_list(&expression.args, values)?;
+            expression.defresult = substitute_box(expression.defresult.as_deref(), values)?;
+            NodeEnum::CaseExpr(expression)
+        }
+        NodeEnum::CaseWhen(branch) => {
+            let mut branch = branch.clone();
+            branch.expr = substitute_box(branch.expr.as_deref(), values)?;
+            branch.result = substitute_box(branch.result.as_deref(), values)?;
+            NodeEnum::CaseWhen(branch)
+        }
+        NodeEnum::CoalesceExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.args = substitute_list(&expression.args, values)?;
+            NodeEnum::CoalesceExpr(expression)
+        }
+        NodeEnum::MinMaxExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.args = substitute_list(&expression.args, values)?;
+            NodeEnum::MinMaxExpr(expression)
+        }
+        NodeEnum::NullIfExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.args = substitute_list(&expression.args, values)?;
+            NodeEnum::NullIfExpr(expression)
+        }
+        NodeEnum::AArrayExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.elements = substitute_list(&expression.elements, values)?;
+            NodeEnum::AArrayExpr(expression)
+        }
+        NodeEnum::RowExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.args = substitute_list(&expression.args, values)?;
+            NodeEnum::RowExpr(expression)
+        }
+        NodeEnum::CollateExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.arg = substitute_box(expression.arg.as_deref(), values)?;
+            NodeEnum::CollateExpr(expression)
+        }
+        NodeEnum::FieldSelect(expression) => {
+            let mut expression = expression.clone();
+            expression.arg = substitute_box(expression.arg.as_deref(), values)?;
+            NodeEnum::FieldSelect(expression)
+        }
+        NodeEnum::NamedArgExpr(expression) => {
+            let mut expression = expression.clone();
+            expression.arg = substitute_box(expression.arg.as_deref(), values)?;
+            NodeEnum::NamedArgExpr(expression)
+        }
+        NodeEnum::CoerceViaIo(expression) => {
+            let mut expression = expression.clone();
+            expression.arg = substitute_box(expression.arg.as_deref(), values)?;
+            NodeEnum::CoerceViaIo(expression)
+        }
+        other => other.clone(),
+    };
+    Ok(rebuilt)
+}
+
 /// The node of a literal, cast to the type of its parameter.
 fn literal_node(value: &Literal, kind: PgType) -> Node {
     let constant = match value {
@@ -157,32 +253,6 @@ fn substitute(
             let node = literal_node(value, *kind);
             node.node.unwrap_or(NodeEnum::ParamRef(*param))
         }
-        NodeEnum::AExpr(expression) => {
-            let mut expression = expression.clone();
-            expression.lexpr = substitute_box(expression.lexpr.as_deref(), values)?;
-            expression.rexpr = substitute_box(expression.rexpr.as_deref(), values)?;
-            NodeEnum::AExpr(expression)
-        }
-        NodeEnum::BoolExpr(expression) => {
-            let mut expression = expression.clone();
-            expression.args = substitute_list(&expression.args, values)?;
-            NodeEnum::BoolExpr(expression)
-        }
-        NodeEnum::NullTest(test) => {
-            let mut test = test.clone();
-            test.arg = substitute_box(test.arg.as_deref(), values)?;
-            NodeEnum::NullTest(test)
-        }
-        NodeEnum::TypeCast(cast) => {
-            let mut cast = cast.clone();
-            cast.arg = substitute_box(cast.arg.as_deref(), values)?;
-            NodeEnum::TypeCast(cast)
-        }
-        NodeEnum::FuncCall(call) => {
-            let mut call = call.clone();
-            call.args = substitute_list(&call.args, values)?;
-            NodeEnum::FuncCall(call)
-        }
         NodeEnum::ResTarget(target) => {
             let mut target = target.clone();
             target.val = substitute_box(target.val.as_deref(), values)?;
@@ -235,7 +305,7 @@ fn substitute(
             cte.ctequery = substitute_box(cte.ctequery.as_deref(), values)?;
             NodeEnum::CommonTableExpr(cte)
         }
-        other => other.clone(),
+        other => substitute_expression(other, values)?,
     };
     Ok(Node {
         node: Some(rebuilt),
