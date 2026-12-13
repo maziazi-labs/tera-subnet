@@ -1,8 +1,15 @@
-//! SQL guard, index rules, canonical hash, plan-shape hash, maintainability gate, and anonymizer.
+//! SQL guard, index rules, and renderer.
 //!
-//! Specification: Dokumentasi.md section 6.3 and section 9. Work lane: lane:sql. Built by CM-12, CM-13, CM-17, CM-18.
+//! Specification: Dokumentasi.md section 6.3. Work lane: lane:sql. Built by CM-12.
+//! The canonical hash and the plan-shape hash of CM-13, the maintainability gate of CM-18,
+//! and the anonymizer of CM-17 land in the same crate, one module each.
 
-/// The SQL guard; it is built by CM-12.
-pub fn guard() -> ! {
-    todo!("the SQL guard is built by CM-12")
-}
+pub mod guard;
+pub mod index;
+pub mod render;
+pub mod types;
+
+pub use guard::{BASE_FUNCTIONS, MAX_SQL_BYTES, check_query};
+pub use index::{check_index, check_indexes, render_index_ddl};
+pub use render::{RenderError, render_with_params};
+pub use types::{GuardResult, Literal, ParamSet};
