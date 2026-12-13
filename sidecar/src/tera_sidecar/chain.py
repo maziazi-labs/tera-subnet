@@ -7,6 +7,7 @@ test needs a node.
 
 from __future__ import annotations
 
+import ipaddress
 from typing import Any, Protocol
 
 import bittensor as bt
@@ -31,35 +32,57 @@ class Chain(Protocol):
 def _block_hash(subtensor: object, block: int) -> str:
     """The hash of one block, as the protocol carries it."""
     info = subtensor.read("block_info", block=block)
+    if isinstance(info, dict):
+        return str(info.get("hash") or "")
     return "0x" + str(info.hash)
 
 
-def _neurons(metagraph: object) -> list[dict[str, Any]]:
+def _axon(axon: object) -> str | None:
+    """`ip:port` of a served axon, or None when the neuron serves nothing.
+
+    The SDK 11 metagraph carries the axon as a dict with the packed `ip` and `ip_type`.
+    """
+    if not isinstance(axon, dict):
+        return None
+    ip = int(axon.get("ip") or 0)
+    if not ip:
+        return None
+    port = int(axon.get("port") or 0)
+    if int(axon.get("ip_type") or 4) == 6:
+        return f"[{ipaddress.IPv6Address(ip)}]:{port}"
+    return f"{ipaddress.IPv4Address(ip)}:{port}"
+
+
+def _neurons(metagraph: dict[str, Any]) -> list[dict[str, Any]]:
     """The neurons of a subnet, as the protocol carries them."""
-    neurons = []
-    for neuron in metagraph.neurons:
-        neurons.append(
-            {
-                "uid": int(neuron.uid),
-                "hotkey": str(neuron.hotkey),
-                "coldkey": str(neuron.coldkey),
-                "axon": None if neuron.axon is None else str(neuron.axon),
-                "validator_permit": bool(neuron.validator_permit),
-                "total_stake": int(neuron.total_stake),
-            }
-        )
-    return neurons
+    axons = metagraph.get("axons") or []
+    hotkeys = metagraph.get("hotkeys") or []
+    coldkeys = metagraph.get("coldkeys") or []
+    permits = metagraph.get("validator_permit") or []
+    stakes = metagraph.get("total_stake") or []
+    return [
+        {
+            "uid": uid,
+            "hotkey": str(hotkeys[uid]),
+            "coldkey": str(coldkeys[uid]),
+            "axon": _axon(axons[uid]),
+            "validator_permit": bool(permits[uid]),
+            "total_stake": int(stakes[uid]),
+        }
+        for uid in range(int(metagraph.get("num_uids") or 0))
+    ]
 
 
-def _hyperparameters(metagraph: object) -> dict[str, Any]:
+def _hyperparameters(metagraph: dict[str, Any]) -> dict[str, Any]:
     """The hyperparameters of a subnet, as the protocol carries them."""
-    raw = dict(metagraph.raw)
     return {
-        "weights_version": int(raw.get("weights_version", 0)),
-        "min_allowed_weights": int(raw.get("min_allowed_weights", 0)),
-        "commit_reveal_weights_enabled": bool(raw.get("commit_reveal_weights_enabled", False)),
-        "tempo": int(metagraph.tempo),
-        "weights_rate_limit": int(raw.get("weights_rate_limit", 0)),
+        "weights_version": int(metagraph.get("weights_version") or 0),
+        "min_allowed_weights": int(metagraph.get("min_allowed_weights") or 0),
+        "commit_reveal_weights_enabled": bool(
+            metagraph.get("commit_reveal_weights_enabled") or False
+        ),
+        "tempo": int(metagraph.get("tempo") or 0),
+        "weights_rate_limit": int(metagraph.get("weights_rate_limit") or 0),
     }
 
 
@@ -95,8 +118,8 @@ class SubtensorChain:
             "neurons": _neurons(metagraph),
             "hyperparameters": _hyperparameters(metagraph),
             "blocks_since_last_weights": {
-                str(neuron.uid): max(0, block - int(neuron.last_update))
-                for neuron in metagraph.neurons
+                str(uid): max(0, block - int(last_update))
+                for uid, last_update in enumerate(metagraph.get("last_update") or [])
             },
         }
 

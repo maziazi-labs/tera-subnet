@@ -197,7 +197,7 @@ log "check_testnet: the sidecar of the miner listens on $MINER_SOCKET"
 PGFIN_NETWORK="$NETWORK" \
 PGFIN_NETUID="$NETUID" \
 PGFIN_RUNTIME_DIR="$MINER_RUNTIME_DIR" \
-PGFIN_BIND="$MINER_BIND" \
+PGFIN_BIND="$MINER_BIND:$MINER_PORT" \
 PGFIN_PORT="$MINER_PORT" \
 PGFIN_STRATEGY="echo" \
     "$BIN_DIR/tera-miner" >/tmp/tera-miner.log 2>&1 &
