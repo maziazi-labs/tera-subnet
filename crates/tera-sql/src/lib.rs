@@ -5,12 +5,14 @@
 //! and the anonymizer of CM-17 land in the same crate, one module each.
 
 pub mod guard;
+pub mod hash;
 pub mod index;
 pub mod render;
 pub mod tree;
 pub mod types;
 
 pub use guard::{BASE_FUNCTIONS, MAX_SQL_BYTES, check_query};
+pub use hash::{HashError, canonical_hash, plan_shape_hash};
 pub use index::{check_index, check_indexes, render_index_ddl};
 pub use render::{RenderError, render_with_params};
 pub use types::{GuardResult, Literal, ParamSet};

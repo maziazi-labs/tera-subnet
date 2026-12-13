@@ -12,10 +12,12 @@
 //! The corpus cases of `tests/golden/sql_attack_corpus.json` and the parameter vectors of
 //! `tests/golden/prng_vectors.json` are read from the files, never written as literals.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use tera_core::error::RejectReason;
-use tera_core::wire::{Ident, IndexColumn, IndexMethod, IndexSpec, Opclass, SortOrder};
+use tera_core::wire::{
+    DEFAULT_OPCLASS, Ident, IndexColumn, IndexMethod, IndexSpec, Opclass, SortOrder,
+};
 use tera_spec_tests::scoring::{case_of, score_of, scoring_golden, scoring_sources, tolerance};
 use tera_spec_tests::spec_test;
 
@@ -305,27 +307,218 @@ spec_test!(s2_no_new_index_means_ratio_zero, {
 // S3: the copycat. A candidate that copies a solution instead of writing one.
 
 spec_test!(s3_cosmetic_changes_same_canonical_hash, {
-    todo!(
-        "tera_sql::canonical_hash (CM-13): every equal_groups entry of the canonical hash vectors hashes to one value"
-    );
+    let vectors = tera_spec_tests::golden("canonical_hash_vectors.json");
+    let groups = vectors["equal_groups"]
+        .as_array()
+        .expect("the vectors hold the equal groups");
+    assert!(!groups.is_empty(), "the vectors hold an equal group");
+    for group in groups {
+        let name = group["name"].as_str().expect("the group holds a name");
+        let sqls = group["sql"]
+            .as_array()
+            .expect("the group holds the SQL texts");
+        assert!(sqls.len() >= 2, "the group {name} holds two SQL texts");
+        let hashes: Vec<String> = sqls
+            .iter()
+            .map(|sql| {
+                tera_sql::canonical_hash(sql.as_str().expect("the group holds a SQL text"))
+                    .expect("the statement of the vector parses")
+            })
+            .collect();
+        assert!(
+            hashes.windows(2).all(|pair| pair[0] == pair[1]),
+            "the equal group {name} hashes to one value: {hashes:?}"
+        );
+    }
 });
 
 spec_test!(s3_operand_order_same_hash, {
-    todo!(
-        "tera_sql::canonical_hash (CM-13): the operand-order groups of the same vectors, a AND b against b AND a, x = 1 against 1 = x, and a.k = b.k against b.k = a.k, hash to one value; the table order in FROM is out of scope"
-    );
+    let pairs = [
+        (
+            "SELECT 1 FROM t WHERE a AND b",
+            "SELECT 1 FROM t WHERE b AND a",
+        ),
+        ("SELECT 1 FROM t WHERE x = 1", "SELECT 1 FROM t WHERE 1 = x"),
+        (
+            "SELECT 1 FROM t JOIN u ON t.k = u.k",
+            "SELECT 1 FROM t JOIN u ON u.k = t.k",
+        ),
+    ];
+    for (left, right) in pairs {
+        let left_hash = tera_sql::canonical_hash(left).expect("the statement parses");
+        let right_hash = tera_sql::canonical_hash(right).expect("the statement parses");
+        assert_eq!(
+            left_hash, right_hash,
+            "the operands of {left} and {right} hash to one value"
+        );
+    }
 });
 
 spec_test!(s3_different_sql_same_plan_shape_clustered, {
-    todo!(
-        "tera_sql::plan_shape_hash (CM-13) and tera_scoring::dedup (CM-10): two SQL texts with the same plan shape and the same index structure land in one cluster"
+    let fixture = tera_spec_tests::golden("plans/toy_shapes.json");
+    let cases = fixture["cases"]
+        .as_array()
+        .expect("the fixture holds the cases");
+    let case = |name: &str| {
+        cases
+            .iter()
+            .find(|case| case["name"].as_str() == Some(name))
+            .expect("the fixture holds the case")
+    };
+    let index_specs = |case: &serde_json::Value| -> HashMap<String, IndexSpec> {
+        let indexes = case["indexes"]
+            .as_object()
+            .expect("the case holds the indexes");
+        indexes
+            .iter()
+            .map(|(name, spec)| {
+                let method: IndexMethod = serde_json::from_value(spec["method"].clone())
+                    .expect("the case holds the method of the index");
+                let columns: Vec<IndexColumn> = spec["columns"]
+                    .as_array()
+                    .expect("the case holds the columns")
+                    .iter()
+                    .map(|expr| IndexColumn {
+                        expr: expr
+                            .as_str()
+                            .expect("the column holds an expression")
+                            .to_string(),
+                        opclass: Opclass::new(DEFAULT_OPCLASS).expect("the operator class"),
+                        order: SortOrder::Asc,
+                        nulls: None,
+                    })
+                    .collect();
+                let include: Vec<Ident> = spec["include"]
+                    .as_array()
+                    .expect("the case holds the include list")
+                    .iter()
+                    .map(|column| {
+                        Ident::new(column.as_str().expect("the include holds a name"))
+                            .expect("the identifier of the include")
+                    })
+                    .collect();
+                let r#where = spec["where"].as_str().map(str::to_string);
+                (
+                    name.clone(),
+                    IndexSpec {
+                        name: Ident::new(name.clone()).expect("the name of the index"),
+                        table: Ident::new(spec["table"].as_str().expect("the table of the index"))
+                            .expect("the table of the index"),
+                        method,
+                        columns,
+                        include,
+                        r#where,
+                    },
+                )
+            })
+            .collect()
+    };
+    let shape = |name: &str| {
+        let case = case(name);
+        tera_sql::plan_shape_hash(&case["plan"], &index_specs(case))
+    };
+
+    assert_eq!(
+        shape("point_lookup_const_5"),
+        shape("point_lookup_const_777"),
+        "the two constants have one plan shape and one index structure"
+    );
+    let different = [
+        "point_lookup_const_5",
+        "point_lookup_covering_index",
+        "point_lookup_no_index",
+        "join_with_filter",
+    ];
+    for (position, left) in different.iter().enumerate() {
+        for right in &different[position + 1..] {
+            assert_ne!(
+                shape(left),
+                shape(right),
+                "the cases {left} and {right} hold different plan shapes or index structures"
+            );
+        }
+    }
+
+    // The same plan shape with one index structure joins the entries, even when the constants
+    // make the canonical hashes differ.
+    let left =
+        tera_sql::canonical_hash("select id, b from t where a = 5").expect("the statement parses");
+    let right = tera_sql::canonical_hash("select id, b from t where a = 777")
+        .expect("the statement parses");
+    assert_ne!(left, right, "the constants of the two statements differ");
+    let shared = shape("point_lookup_const_5");
+    let entries = [
+        tera_scoring::dedup::ScoredEntry {
+            hotkey: "hotkey-5",
+            coldkey: "coldkey-5",
+            canonical_hash: Some(left.as_str()),
+            plan_shape_hash: &shared,
+            gate_ok: true,
+            score: 1.0,
+            hotkey_public_key: &[5u8; 32],
+        },
+        tera_scoring::dedup::ScoredEntry {
+            hotkey: "hotkey-777",
+            coldkey: "coldkey-777",
+            canonical_hash: Some(right.as_str()),
+            plan_shape_hash: &shared,
+            gate_ok: true,
+            score: 1.0,
+            hotkey_public_key: &[7u8; 32],
+        },
+    ];
+    let deduped = tera_scoring::dedup::dedup(&entries, None, false, &[0u8; 32]);
+    let mut ranks: Vec<u32> = deduped.iter().filter_map(|entry| entry.rank).collect();
+    ranks.sort_unstable();
+    assert_eq!(
+        ranks,
+        vec![1, 2],
+        "the two statements of one plan shape land in one cluster"
     );
 });
 
 spec_test!(s3_genuinely_different_rewrite_not_clustered, {
-    todo!(
-        "tera_sql::canonical_hash (CM-13): every must_differ list of the vectors hashes to pairwise different values, and the known_limits pairs hash differently"
-    );
+    let vectors = tera_spec_tests::golden("canonical_hash_vectors.json");
+    let hash =
+        |sql: &str| tera_sql::canonical_hash(sql).expect("the statement of the vector parses");
+    let lists = vectors["must_differ"]
+        .as_array()
+        .expect("the vectors hold the must-differ lists");
+    assert!(!lists.is_empty(), "the vectors hold a must-differ list");
+    for list in lists {
+        let name = list["name"].as_str().expect("the list holds a name");
+        let sqls = list["sql"]
+            .as_array()
+            .expect("the list holds the SQL texts");
+        let hashes: Vec<String> = sqls
+            .iter()
+            .map(|sql| hash(sql.as_str().expect("the list holds a SQL text")))
+            .collect();
+        for (position, left) in hashes.iter().enumerate() {
+            for right in &hashes[position + 1..] {
+                assert_ne!(
+                    left, right,
+                    "the must-differ list {name} holds two different statements"
+                );
+            }
+        }
+    }
+    let limits = vectors["known_limits"]
+        .as_array()
+        .expect("the vectors hold the known limits");
+    assert!(!limits.is_empty(), "the vectors hold a known limit");
+    for limit in limits {
+        let name = limit["name"].as_str().expect("the limit holds a name");
+        let sqls = limit["sql"]
+            .as_array()
+            .expect("the limit holds the SQL texts");
+        assert_eq!(sqls.len(), 2, "the limit {name} holds two SQL texts");
+        assert_ne!(
+            hash(sqls[0].as_str().expect("the limit holds a SQL text")),
+            hash(sqls[1].as_str().expect("the limit holds a SQL text")),
+            "the known limit {name} hashes differently"
+        );
+    }
 });
 
 spec_test!(s3_second_in_cluster_gets_tenth_over_rank, {
@@ -571,8 +764,39 @@ spec_test!(s4_ten_identical_hotkeys_total_bounded, {
 });
 
 spec_test!(s4_ten_cosmetic_variants_collapse_to_one_cluster, {
-    todo!(
-        "tera_sql::canonical_hash (CM-13) and tera_scoring::dedup (CM-10): ten hotkeys with cosmetic variants land in one cluster"
+    let hashes: Vec<String> = (0..10)
+        .map(|index| {
+            let sql =
+                format!("select id, b from t as t{index} where t{index}.a = 5 and t{index}.b = 6");
+            tera_sql::canonical_hash(&sql).expect("the cosmetic variant parses")
+        })
+        .collect();
+    assert!(
+        hashes.windows(2).all(|pair| pair[0] == pair[1]),
+        "the ten cosmetic variants hash to one value: {hashes:?}"
+    );
+    let shapes: Vec<String> = (0..10).map(|index| format!("shape-{index}")).collect();
+    let hotkeys: Vec<String> = (0..10).map(|index| format!("hotkey-{index}")).collect();
+    let coldkeys: Vec<String> = (0..10).map(|index| format!("coldkey-{index}")).collect();
+    let public_keys: Vec<[u8; 32]> = (0..10u8).map(|index| [index; 32]).collect();
+    let entries: Vec<tera_scoring::dedup::ScoredEntry<'_>> = (0..10)
+        .map(|index| tera_scoring::dedup::ScoredEntry {
+            hotkey: &hotkeys[index],
+            coldkey: &coldkeys[index],
+            canonical_hash: Some(&hashes[index]),
+            plan_shape_hash: &shapes[index],
+            gate_ok: true,
+            score: 1.0,
+            hotkey_public_key: &public_keys[index],
+        })
+        .collect();
+    let deduped = tera_scoring::dedup::dedup(&entries, None, false, &[0u8; 32]);
+    let mut ranks: Vec<u32> = deduped.iter().filter_map(|entry| entry.rank).collect();
+    ranks.sort_unstable();
+    assert_eq!(
+        ranks,
+        (1..=10).collect::<Vec<u32>>(),
+        "the ten cosmetic variants of one operator land in one cluster"
     );
 });
 

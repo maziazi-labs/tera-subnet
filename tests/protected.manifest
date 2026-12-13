@@ -31,7 +31,7 @@
     "crates/tera-spec-tests/src/scoring.rs":
       "cafc1ab92ba1d7dc8f4b20302e02298d704ffbac68253a2c4a96331594bee489",
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
-      "3b00a47255b892a393806a21d47038e9e1fb2fa7ca00245b9319350b75293fc9",
+      "82c9dcd0066c6ee31e549312a5d548fb9c33ad8ee15cb36364d7f98afc9888c9",
     "crates/tera-spec-tests/tests/anonymizer.rs":
       "98cf49d3e7d1d75ef504f6dc6ce67e03217ff565fa4e70c33f6e06c8cf750b6e",
     "crates/tera-spec-tests/tests/no_legacy.rs":
@@ -66,7 +66,7 @@
       "d29b09438186d685152dcf4d713538003cdc1da3dd33fe79cac06270bc0a6f5b"
   },
   "scaffold_commit":
-    "6394f38f7bf423f7253fb679b48a6cf3cc359ad5",
+    null,
   "test_ids": [
     "crates/tera-spec-tests/src/lib.rs::$name",
     "crates/tera-spec-tests/tests/adversarial_sim.rs::every_corpus_case_carries_a_class",
