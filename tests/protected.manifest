@@ -3,7 +3,7 @@
     ".github/CODEOWNERS":
       "5bda1e5c3e21bcfba53a60eb73f9094062b884cd733ce2f19878f70782e62e2e",
     ".github/workflows/pipeline.yml":
-      "051e52d6facb132a42ff90934ff14f672a3076dbc5e1586ce67143e1150d0b97",
+      "bcad3b7d5e0ce7b5e8f792afa39fa5854d30c93e2a3bfc4a00d9d0ac72a0843d",
     ".sqlfluff":
       "8aa917dc4d4d4c0be6ed1447d318dee9427dfde7e3316ecb71ca4d2f22a20f86",
     "CONTRIBUTING.md":
@@ -13,9 +13,11 @@
     "clippy.toml":
       "45b78cdac444546d03411bf607b776b2627ec5d043a255765d13cbd670a0606c",
     "crates/tera-spec-tests/Cargo.toml":
-      "97cba9c604feac7d1d47d7a2257c37f5aff73e68e5989a15d295b0a63cf9d02a",
+      "0a9f91e6d3f6679c3f9b29eae17afe0eb6f34194810c929084c6a9061eb591d7",
     "crates/tera-spec-tests/README.md":
       "ad3431ca73ac9be40f591b2b752d997e91dcdd8e2586e5d343c1c11119dd1763",
+    "crates/tera-spec-tests/src/corpus.rs":
+      "9b468a75f946c8bc0be62d289a5296ed70637f528113de1e1f8fed630f5ac2f6",
     "crates/tera-spec-tests/src/fakes/chain.rs":
       "e95299ae634303219eff5c2ae61f1b76571d29203d3f0d0a3ab0bef508c7b1e9",
     "crates/tera-spec-tests/src/fakes/executor.rs":
@@ -25,11 +27,11 @@
     "crates/tera-spec-tests/src/fakes/sandbox.rs":
       "d5cfd3d9dac2e18dd70f7ae832ba0fc5e4846b725ab171debe3a56d3203b2a35",
     "crates/tera-spec-tests/src/lib.rs":
-      "da98631e7b5935240343efb6f536164033405f0f543c551bff26c73bc3ac6d7a",
+      "211137337de273e5c466c480c41190b167d27d0b1939c3bdc53b3c9314176b44",
     "crates/tera-spec-tests/src/scoring.rs":
       "cafc1ab92ba1d7dc8f4b20302e02298d704ffbac68253a2c4a96331594bee489",
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
-      "a58bbb0efd8487b1252f24f0909de3a76ace44dd4075619db7c2ea3970b4bfe8",
+      "a84d315fe7727935fd170c837581e5e75f84a854a65031b463043185035c4f16",
     "crates/tera-spec-tests/tests/anonymizer.rs":
       "98cf49d3e7d1d75ef504f6dc6ce67e03217ff565fa4e70c33f6e06c8cf750b6e",
     "crates/tera-spec-tests/tests/no_legacy.rs":
@@ -37,7 +39,7 @@
     "crates/tera-spec-tests/tests/scoring_formula.rs":
       "a63bcef236c287dfed7f8917f754685f5473a43581bd94d7f9a90b87139137f5",
     "crates/tera-spec-tests/tests/sql_guard.rs":
-      "88ba71cac6609b6fc001ce49dbe2a570dec1ea9fbaea694831db910508b94ba9",
+      "8f5aba64341aaf19039d27f93e53cb4e0410b6aaa60c16eafd17c13c417eac28",
     "deny.toml":
       "079815418ed37278f0e61b6b2d8f7a7efd9f6d313f0f8d9402fb0ac147887cd8",
     "release-please-config.json":
@@ -59,7 +61,7 @@
     "tests/golden/scoring_golden.json":
       "2debaf8ecbc1aa8d9eb8349359d6d273f6c966eda8f2aea20f5156bfa77bdb7a",
     "tests/golden/sql_attack_corpus.json":
-      "1743a49be248c2aa0c2b740e6feadb231365cddd54dae14140e44eb24d2f9529",
+      "d22bcfda84c8b226f2b4188beedaa3c22294321b322ec00e30615d621c5f7f28",
     "xtask/src/protect.rs":
       "d29b09438186d685152dcf4d713538003cdc1da3dd33fe79cac06270bc0a6f5b"
   },

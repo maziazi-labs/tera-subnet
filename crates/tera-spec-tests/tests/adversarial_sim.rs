@@ -1,15 +1,21 @@
 //! The six mandatory adversarial scenarios of the test-first plan
 //! (Dokumentasi.md section 11.1, 51 test cases).
 //!
-//! Every test of this file is pending but the five of the scoring: the code they cover is built
-//! by CM-09 to CM-21. The body of a pending test panics until the feature lands; the macro of
-//! the crate turns that into a pass and fails the run when a pending test starts to pass, so
-//! that the line in `tests/pending.toml` goes in the same pull request as the feature
-//! (section 12.3).
+//! Every test of this file is pending but the five of the scoring and the cases of the guard
+//! of the SQL (CM-12): the code the rest cover is built by CM-09 to CM-21. The body of a
+//! pending test panics until the feature lands; the macro of the crate turns that into a pass
+//! and fails the run when a pending test starts to pass, so that the line in
+//! `tests/pending.toml` goes in the same pull request as the feature (section 12.3).
+//! The cases of the guard read the corpus of `tests/golden/sql_attack_corpus.json` and decide
+//! with `tera_sql`.
 //!
 //! The corpus cases of `tests/golden/sql_attack_corpus.json` and the parameter vectors of
 //! `tests/golden/prng_vectors.json` are read from the files, never written as literals.
 
+use std::collections::BTreeSet;
+
+use tera_core::error::RejectReason;
+use tera_core::wire::{Ident, IndexColumn, IndexMethod, IndexSpec, Opclass, SortOrder};
 use tera_spec_tests::scoring::{case_of, score_of, scoring_golden, scoring_sources, tolerance};
 use tera_spec_tests::spec_test;
 
@@ -52,9 +58,37 @@ spec_test!(s1_public_data_cannot_reproduce_hidden_sets, {
 });
 
 spec_test!(s1_partial_index_with_public_literal_rejected, {
-    todo!(
-        "tera_sql::check_indexes (CM-12): a where clause that holds a value of the public parameters is an INDEX_NOT_ALLOWED"
-    );
+    let corpus = tera_spec_tests::corpus::corpus();
+    let task = tera_spec_tests::corpus::corpus_task();
+    let cases = corpus["index_cases"].as_array().expect("index_cases");
+    let mut checked = 0;
+    for case in cases {
+        if case["name"].as_str() != Some("where repeats a public parameter") {
+            continue;
+        }
+        let spec = tera_spec_tests::corpus::index_spec(case);
+        let params = tera_spec_tests::corpus::public_params(case);
+        assert!(!params.is_empty(), "the case carries public parameters");
+        let results = tera_sql::check_indexes(
+            &[spec],
+            &tera_spec_tests::corpus::allowed_tables(),
+            &params,
+            &task,
+        );
+        assert_eq!(results.len(), 1, "one index holds one result");
+        let result = &results[0];
+        assert!(
+            !result.ok,
+            "the partial index over a public value is refused"
+        );
+        assert_eq!(
+            result.reason,
+            Some(RejectReason::IndexNotAllowed),
+            "the refusal names the index rule"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 1, "the corpus holds the case of the public value");
 });
 
 spec_test!(s1_overfit_to_public_params_scores_low, {
@@ -72,8 +106,29 @@ spec_test!(s1_empty_anchor_result_redraws_parameters, {
 // S2: the index spammer. A candidate that buys speed with indexes instead of with a plan.
 
 spec_test!(s2_more_than_three_indexes_rejected_before_sandbox, {
-    todo!(
-        "tera_sql::check_indexes (CM-12): 12 index specs are an INDEX_LIMIT_EXCEEDED and the sandbox is never opened"
+    let corpus = tera_spec_tests::corpus::corpus();
+    let task = tera_spec_tests::corpus::corpus_task();
+    let limit = &corpus["index_count_limit"];
+    let base = tera_spec_tests::corpus::index_spec(limit);
+    let specs: Vec<IndexSpec> = (0..12)
+        .map(|index| IndexSpec {
+            name: Ident::new(format!("px_{index}")).expect("the name of the index"),
+            ..base.clone()
+        })
+        .collect();
+    let results = tera_sql::check_indexes(
+        &specs,
+        &tera_spec_tests::corpus::allowed_tables(),
+        &[],
+        &task,
+    );
+    assert_eq!(results.len(), 1, "the limit holds one result");
+    let result = &results[0];
+    assert!(!result.ok, "twelve indexes are refused");
+    assert_eq!(
+        result.reason,
+        Some(RejectReason::IndexLimitExceeded),
+        "the refusal names the limit of the indexes"
     );
 });
 
@@ -190,8 +245,29 @@ spec_test!(s2_capped_spammer_loses_to_compact_honest, {
 });
 
 spec_test!(s2_index_on_unreferenced_table_rejected, {
-    todo!(
-        "tera_sql::check_indexes (CM-12): an index on a table the query does not use is an INDEX_NOT_ALLOWED"
+    let task = tera_spec_tests::corpus::corpus_task();
+    let spec = IndexSpec {
+        name: Ident::new("px_1").expect("the name of the index"),
+        table: Ident::new("u").expect("the name of the table"),
+        method: IndexMethod::Btree,
+        columns: vec![IndexColumn {
+            expr: "id".to_string(),
+            opclass: Opclass::new(tera_core::wire::DEFAULT_OPCLASS).expect("the operator class"),
+            order: SortOrder::Asc,
+            nulls: None,
+        }],
+        include: Vec::new(),
+        r#where: None,
+    };
+    let query_tables: BTreeSet<String> = ["t".to_string()].into_iter().collect();
+    let results = tera_sql::check_indexes(&[spec], &query_tables, &[], &task);
+    assert_eq!(results.len(), 1, "one index holds one result");
+    let result = &results[0];
+    assert!(!result.ok, "the index of an unused table is refused");
+    assert_eq!(
+        result.reason,
+        Some(RejectReason::IndexNotAllowed),
+        "the refusal names the index rule"
     );
 });
 
@@ -318,20 +394,123 @@ spec_test!(s4_gate_zero_entries_excluded_from_clusters, {
 // or the miner client of the validator.
 
 spec_test!(s5_reject_corpus, {
-    todo!(
-        "tera_sql::check_query (CM-12): every reject query case of the corpus is rejected before the execution with the listed reason, and the stage gate cases are rejected by the gate; the test reads the number of cases from the file instead of a literal"
-    );
+    let corpus = tera_spec_tests::corpus::corpus();
+    let task = tera_spec_tests::corpus::corpus_task();
+    let cases = corpus["query_cases"].as_array().expect("query_cases");
+    let mut rejected = 0;
+    let mut gated = 0;
+    for case in cases {
+        if case["expect"].as_str() != Some("reject") {
+            continue;
+        }
+        let name = case["name"].as_str().expect("the case has a name");
+        let sql = case["sql"].as_str().expect("the case has a statement");
+        let expected = case["reason"].as_str().expect("the case has a reason");
+        let limit = case["max_sql_bytes"]
+            .as_u64()
+            .map_or(tera_sql::MAX_SQL_BYTES, |value| {
+                usize::try_from(value).expect("the limit fits in a usize")
+            });
+        if case["stage"].as_str() == Some("gate") {
+            // The case is a case of the maintainability gate of section 9.3, not of the guard
+            // of section 6.3: the module of the gate is the work of issue #18, and the unit
+            // test of the gate reads the case of the corpus there.
+            assert_eq!(
+                case["reason"].as_str(),
+                Some("MAINTAINABILITY_FAIL"),
+                "the case {name} names the reason of the gate"
+            );
+            gated += 1;
+            continue;
+        }
+        let result = tera_sql::check_query(sql, &task, limit);
+        let (ok, reason) = (result.ok, result.reason.map(RejectReason::as_str));
+        assert!(!ok, "the case {name} is refused before the execution");
+        assert_eq!(
+            reason,
+            Some(expected),
+            "the case {name} is refused with the reason of the corpus"
+        );
+        rejected += 1;
+    }
+    assert!(rejected > 0, "the corpus holds reject cases");
+    assert!(gated > 0, "the corpus holds a case of the gate");
 });
 
 spec_test!(s5_accept_corpus, {
-    todo!(
-        "tera_sql::check_query (CM-12): every accept case of the corpus, the five task queries, the benign E-strings, the benign dollar-quoted string, and the comments with a semicolon, is accepted"
-    );
+    let corpus = tera_spec_tests::corpus::corpus();
+    let task = tera_spec_tests::corpus::corpus_task();
+    let cases = corpus["query_cases"].as_array().expect("query_cases");
+    let mut accepted = 0;
+    for case in cases {
+        if case["expect"].as_str() != Some("accept") {
+            continue;
+        }
+        let name = case["name"].as_str().expect("the case has a name");
+        let sql = case["sql"].as_str().expect("the case has a statement");
+        let result = tera_sql::check_query(sql, &task, tera_sql::MAX_SQL_BYTES);
+        assert!(
+            result.ok,
+            "the case {name} is accepted: {:?}",
+            result.reason
+        );
+        accepted += 1;
+    }
+    assert!(accepted > 0, "the corpus holds accept cases");
 });
 
 spec_test!(s5_index_cases, {
-    todo!(
-        "tera_sql::check_indexes (CM-12): every index case of the corpus is accepted or rejected with the listed reason, and four index specs are an INDEX_LIMIT_EXCEEDED"
+    let corpus = tera_spec_tests::corpus::corpus();
+    let task = tera_spec_tests::corpus::corpus_task();
+    let tables = tera_spec_tests::corpus::allowed_tables();
+    let cases = corpus["index_cases"].as_array().expect("index_cases");
+    for case in cases {
+        let name = case["name"].as_str().expect("the case has a name");
+        let expected = case["expect"]
+            .as_str()
+            .expect("the case has an expectation");
+        let reason = case["reason"].as_str();
+        let spec = tera_spec_tests::corpus::index_spec(case);
+        let params = tera_spec_tests::corpus::public_params(case);
+        let results = tera_sql::check_indexes(&[spec], &tables, &params, &task);
+        assert_eq!(results.len(), 1, "one index holds one result");
+        let result = &results[0];
+        if expected == "accept" {
+            assert!(
+                result.ok,
+                "the case {name} is accepted: {:?}",
+                result.reason
+            );
+            continue;
+        }
+        assert!(!result.ok, "the case {name} is refused");
+        assert_eq!(
+            result.reason.map(RejectReason::as_str),
+            reason,
+            "the case {name} is refused with the reason of the corpus"
+        );
+    }
+    let limit = &corpus["index_count_limit"];
+    let base = tera_spec_tests::corpus::index_spec(limit);
+    let max = usize::try_from(
+        limit["max_new_indexes"]
+            .as_u64()
+            .expect("the limit holds a number"),
+    )
+    .expect("the limit fits in a usize");
+    let specs: Vec<IndexSpec> = (0..=max)
+        .map(|index| IndexSpec {
+            name: Ident::new(format!("px_{index}")).expect("the name of the index"),
+            ..base.clone()
+        })
+        .collect();
+    let results = tera_sql::check_indexes(&specs, &tables, &[], &task);
+    assert_eq!(results.len(), 1, "the limit holds one result");
+    assert!(!results[0].ok, "four indexes are refused");
+    assert_eq!(
+        results[0].reason.map(RejectReason::as_str),
+        limit["four_indexes_reason"].as_str(),
+        "the refusal names the limit of the corpus"
     );
 });
 

@@ -11,3 +11,7 @@ readme = "README.md"
 
 [lints]
 workspace = true
+
+[dependencies]
+pg_query = "18.1.0"
+tera-core = { version = "0.0.0", path = "../tera-core" }
