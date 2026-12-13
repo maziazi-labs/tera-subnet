@@ -6,10 +6,11 @@
 
 use std::collections::BTreeSet;
 
-use pg_query::{Context, NodeEnum, NodeRef};
+use pg_query::{NodeEnum, NodeRef};
 use tera_core::error::RejectReason;
 use tera_core::types::TaskSpec;
 
+use crate::tree;
 use crate::types::GuardResult;
 
 /// The functions every task allows (section 6.3).
@@ -42,74 +43,137 @@ pub const MAX_SQL_BYTES: usize = 32_768;
 /// The most rows a `VALUES` list may hold (section 6.3).
 pub const MAX_VALUES_ROWS: usize = 20;
 
+/// A table the statement reads.
+struct RangeVar {
+    /// The catalog of the table, if it names one.
+    catalog: String,
+    /// The schema of the table, if it names one.
+    schema: String,
+    /// The name of the table.
+    name: String,
+}
+
+/// A CTE of the statement.
+struct Cte {
+    /// The name of the CTE.
+    name: String,
+    /// Whether the body of the CTE is a `SELECT`.
+    body_is_select: bool,
+}
+
 /// The nodes of one parse tree, collected once.
-struct Tree<'a> {
-    selects: Vec<&'a pg_query::protobuf::SelectStmt>,
-    range_vars: Vec<&'a pg_query::protobuf::RangeVar>,
-    func_calls: Vec<&'a pg_query::protobuf::FuncCall>,
-    range_functions: Vec<&'a pg_query::protobuf::RangeFunction>,
-    params: Vec<&'a pg_query::protobuf::ParamRef>,
-    ctes: Vec<&'a pg_query::protobuf::CommonTableExpr>,
-    with_clauses: Vec<&'a pg_query::protobuf::WithClause>,
+///
+/// The tree is walked with the traversal of the crate, which reaches every node of a
+/// statement: the rules of section 6.3 ask about every function, every placeholder and every
+/// table of the statement.
+#[derive(Default)]
+struct Tree {
+    /// Whether a statement writes into a table.
+    writes_into_a_table: bool,
+    /// Whether a statement locks a row.
+    locks_a_row: bool,
+    /// The most rows a `VALUES` list of the tree holds.
+    values_rows: usize,
+    /// The tables the statement reads.
+    range_vars: Vec<RangeVar>,
+    /// The names of the functions the statement calls.
+    func_calls: Vec<Vec<String>>,
+    /// The number of the calls of a function in `FROM`.
+    range_functions: usize,
+    /// The numbers of the placeholders of the statement.
+    params: Vec<i32>,
+    /// The CTEs of the statement.
+    ctes: Vec<Cte>,
+    /// Whether a `WITH` clause of the statement is recursive.
+    recursive: bool,
+    /// The identifiers of the statement.
     identifiers: Vec<String>,
+    /// The number of the nodes of the tree.
     node_count: u32,
 }
 
-impl<'a> Tree<'a> {
+impl Tree {
     /// Collect the nodes the rules of section 6.3 ask about.
-    fn collect(nodes: &[(NodeRef<'a>, i32, Context, bool)]) -> Self {
-        let mut tree = Self {
-            selects: Vec::new(),
-            range_vars: Vec::new(),
-            func_calls: Vec::new(),
-            range_functions: Vec::new(),
-            params: Vec::new(),
-            ctes: Vec::new(),
-            with_clauses: Vec::new(),
-            identifiers: Vec::new(),
-            node_count: u32::try_from(nodes.len()).unwrap_or(u32::MAX),
-        };
-        for (node, _, _, _) in nodes {
-            match node {
-                NodeRef::SelectStmt(select) => tree.selects.push(select),
-                NodeRef::RangeVar(var) => {
-                    tree.range_vars.push(var);
-                    tree.identifiers.push(var.relname.clone());
-                    if !var.schemaname.is_empty() {
-                        tree.identifiers.push(var.schemaname.clone());
-                    }
+    ///
+    /// The walk stops at the first node the traversal does not know: the statement then holds
+    /// a node the guard does not understand, and the guard refuses it.
+    fn collect(parsed: &mut pg_query::protobuf::ParseResult) -> (Self, Option<tree::UnknownNode>) {
+        let mut tree = Self::default();
+        let unknown = tree::walk_result(parsed, &mut |node| {
+            tree.visit(node);
+            Ok::<(), tree::UnknownNode>(())
+        })
+        .err();
+        (tree, unknown)
+    }
+
+    /// Collect one node of the tree.
+    fn visit(&mut self, node: &pg_query::protobuf::Node) {
+        self.node_count = self.node_count.saturating_add(1);
+        match node.node.as_ref() {
+            Some(NodeEnum::SelectStmt(select)) => {
+                if select.into_clause.is_some() {
+                    self.writes_into_a_table = true;
                 }
-                NodeRef::FuncCall(call) => {
-                    tree.func_calls.push(call);
-                    for name in call_names(call) {
-                        tree.identifiers.push(name.to_string());
-                    }
+                if !select.locking_clause.is_empty() {
+                    self.locks_a_row = true;
                 }
-                NodeRef::RangeFunction(function) => tree.range_functions.push(function),
-                NodeRef::ParamRef(param) => tree.params.push(param),
-                NodeRef::CommonTableExpr(cte) => tree.ctes.push(cte),
-                NodeRef::WithClause(clause) => tree.with_clauses.push(clause),
-                NodeRef::ColumnRef(reference) => {
-                    for field in &reference.fields {
-                        if let Some(name) = node_string(field) {
-                            tree.identifiers.push(name.to_string());
-                        }
-                    }
-                }
-                NodeRef::Alias(alias) if !alias.aliasname.is_empty() => {
-                    tree.identifiers.push(alias.aliasname.clone());
-                }
-                _ => {}
+                self.values_rows = self.values_rows.max(values_rows(select));
             }
+            Some(NodeEnum::RangeVar(var)) => {
+                self.identifiers.push(var.relname.clone());
+                if !var.schemaname.is_empty() {
+                    self.identifiers.push(var.schemaname.clone());
+                }
+                self.range_vars.push(RangeVar {
+                    catalog: var.catalogname.clone(),
+                    schema: var.schemaname.clone(),
+                    name: var.relname.clone(),
+                });
+            }
+            Some(NodeEnum::FuncCall(call)) => {
+                let names: Vec<String> = call
+                    .funcname
+                    .iter()
+                    .filter_map(node_string)
+                    .map(ToString::to_string)
+                    .collect();
+                self.identifiers.extend(names.iter().cloned());
+                self.func_calls.push(names);
+            }
+            Some(NodeEnum::RangeFunction(_)) => self.range_functions += 1,
+            Some(NodeEnum::ParamRef(param)) => self.params.push(param.number),
+            Some(NodeEnum::CommonTableExpr(cte)) => {
+                let body = cte.ctequery.as_ref().and_then(|query| query.node.as_ref());
+                self.ctes.push(Cte {
+                    name: cte.ctename.clone(),
+                    body_is_select: matches!(body, Some(NodeEnum::SelectStmt(_))),
+                });
+            }
+            Some(NodeEnum::WithClause(clause)) => {
+                if clause.recursive {
+                    self.recursive = true;
+                }
+            }
+            Some(NodeEnum::ColumnRef(reference)) => {
+                for field in &reference.fields {
+                    if let Some(name) = node_string(field) {
+                        self.identifiers.push(name.to_string());
+                    }
+                }
+            }
+            Some(NodeEnum::Alias(alias)) if !alias.aliasname.is_empty() => {
+                self.identifiers.push(alias.aliasname.clone());
+            }
+            _ => {}
         }
-        tree
     }
 
     /// The tables the statement reads.
     fn tables(&self) -> BTreeSet<String> {
         self.range_vars
             .iter()
-            .map(|var| var.relname.clone())
+            .map(|var| var.name.clone())
             .collect::<BTreeSet<String>>()
     }
 
@@ -141,7 +205,7 @@ pub fn check_query(sql: &str, task: &TaskSpec, max_sql_bytes: usize) -> GuardRes
             BTreeSet::new(),
         );
     }
-    let parsed = match pg_query::parse(sql, 0) {
+    let mut parsed = match pg_query::parse(sql, 0) {
         Ok(parsed) => parsed,
         Err(error) => {
             return GuardResult::rejected(
@@ -152,13 +216,12 @@ pub fn check_query(sql: &str, task: &TaskSpec, max_sql_bytes: usize) -> GuardRes
             );
         }
     };
-    check_tree(&parsed, task)
+    check_tree(&mut parsed, task)
 }
 
 /// The rules of section 6.3, on the tree of one statement.
-fn check_tree(parsed: &pg_query::ParseResult, task: &TaskSpec) -> GuardResult {
-    let nodes = parsed.protobuf.nodes();
-    let tree = Tree::collect(&nodes);
+fn check_tree(parsed: &mut pg_query::ParseResult, task: &TaskSpec) -> GuardResult {
+    let (tree, unknown) = Tree::collect(&mut parsed.protobuf);
     if parsed.protobuf.stmts.len() > 1 {
         return tree.reject(
             RejectReason::SqlMultiStatement,
@@ -176,6 +239,12 @@ fn check_tree(parsed: &pg_query::ParseResult, task: &TaskSpec) -> GuardResult {
         .and_then(|stmt| stmt.node.as_ref());
     if !matches!(statement, Some(NodeEnum::SelectStmt(_))) {
         return tree.reject(RejectReason::SqlNotAllowed, "the statement is not a SELECT");
+    }
+    if let Some(unknown) = unknown {
+        return tree.reject(
+            RejectReason::SqlNotAllowed,
+            format!("the statement holds a node the guard does not know: {unknown}"),
+        );
     }
     if let Some((reason, detail)) = check_shape(&tree) {
         return tree.reject(reason, detail);
@@ -195,57 +264,53 @@ fn check_tree(parsed: &pg_query::ParseResult, task: &TaskSpec) -> GuardResult {
 /// The rules on the shape of the statement: a recursive CTE, a data-modifying CTE, a locking
 /// clause, `SELECT INTO`, and a `VALUES` list.
 fn check_shape(tree: &Tree) -> Option<(RejectReason, String)> {
-    for clause in &tree.with_clauses {
-        if clause.recursive {
-            return Some((
-                RejectReason::SqlNotAllowed,
-                "the statement uses WITH RECURSIVE".to_string(),
-            ));
-        }
+    if tree.recursive {
+        return Some((
+            RejectReason::SqlNotAllowed,
+            "the statement uses WITH RECURSIVE".to_string(),
+        ));
     }
     for cte in &tree.ctes {
-        let body = cte.ctequery.as_ref().and_then(|query| query.node.as_ref());
-        if !matches!(body, Some(NodeEnum::SelectStmt(_))) {
+        if !cte.body_is_select {
             return Some((
                 RejectReason::SqlNotAllowed,
-                format!("the CTE {} does not hold a SELECT", cte.ctename),
+                format!("the CTE {} does not hold a SELECT", cte.name),
             ));
         }
     }
-    for select in &tree.selects {
-        if select.into_clause.is_some() {
-            return Some((
-                RejectReason::SqlNotAllowed,
-                "the statement writes into a table".to_string(),
-            ));
-        }
-        if !select.locking_clause.is_empty() {
-            return Some((
-                RejectReason::SqlNotAllowed,
-                "the statement locks a row".to_string(),
-            ));
-        }
-        let rows = values_rows(select);
-        if rows > MAX_VALUES_ROWS {
-            return Some((
-                RejectReason::SqlNotAllowed,
-                format!("the VALUES list holds {rows} rows and the limit is {MAX_VALUES_ROWS}"),
-            ));
-        }
+    if tree.writes_into_a_table {
+        return Some((
+            RejectReason::SqlNotAllowed,
+            "the statement writes into a table".to_string(),
+        ));
+    }
+    if tree.locks_a_row {
+        return Some((
+            RejectReason::SqlNotAllowed,
+            "the statement locks a row".to_string(),
+        ));
+    }
+    if tree.values_rows > MAX_VALUES_ROWS {
+        return Some((
+            RejectReason::SqlNotAllowed,
+            format!(
+                "the VALUES list holds {} rows and the limit is {MAX_VALUES_ROWS}",
+                tree.values_rows
+            ),
+        ));
     }
     None
 }
 
 /// The rules on the functions: the allow-list of section 6.3, and no function in `FROM`.
 fn check_functions(tree: &Tree, task: &TaskSpec) -> Option<(RejectReason, String)> {
-    if !tree.range_functions.is_empty() {
+    if tree.range_functions > 0 {
         return Some((
             RejectReason::SqlForbiddenFunction,
             "the statement calls a function in FROM".to_string(),
         ));
     }
-    for call in &tree.func_calls {
-        let names = call_names(call);
+    for names in &tree.func_calls {
         let Some(name) = names.last() else {
             return Some((
                 RejectReason::SqlForbiddenFunction,
@@ -272,31 +337,28 @@ fn check_functions(tree: &Tree, task: &TaskSpec) -> Option<(RejectReason, String
 /// The rules on the tables: the schema of the task, the `public` schema, and the CTEs of the
 /// statement.
 fn check_tables(tree: &Tree, task_tables: &BTreeSet<String>) -> Option<(RejectReason, String)> {
-    let cte_names: BTreeSet<&str> = tree.ctes.iter().map(|cte| cte.ctename.as_str()).collect();
+    let cte_names: BTreeSet<&str> = tree.ctes.iter().map(|cte| cte.name.as_str()).collect();
     let mut reads_a_task_table = false;
     for var in &tree.range_vars {
-        if !var.catalogname.is_empty() {
+        if !var.catalog.is_empty() {
             return Some((
                 RejectReason::SqlNotAllowed,
-                format!("the table {} names a catalog", var.relname),
+                format!("the table {} names a catalog", var.name),
             ));
         }
-        if !var.schemaname.is_empty() && var.schemaname != "public" {
+        if !var.schema.is_empty() && var.schema != "public" {
             return Some((
                 RejectReason::SqlNotAllowed,
-                format!(
-                    "the table {} names the schema {}",
-                    var.relname, var.schemaname
-                ),
+                format!("the table {} names the schema {}", var.name, var.schema),
             ));
         }
-        if cte_names.contains(var.relname.as_str()) {
+        if cte_names.contains(var.name.as_str()) {
             continue;
         }
-        if !task_tables.contains(&var.relname) {
+        if !task_tables.contains(&var.name) {
             return Some((
                 RejectReason::SqlNotAllowed,
-                format!("the table {} is not a table of the task", var.relname),
+                format!("the table {} is not a table of the task", var.name),
             ));
         }
         reads_a_task_table = true;
@@ -321,13 +383,12 @@ fn check_tables(tree: &Tree, task_tables: &BTreeSet<String>) -> Option<(RejectRe
 /// The rule on the placeholders: they must be the parameters of the task.
 fn check_parameters(tree: &Tree, task: &TaskSpec) -> Option<(RejectReason, String)> {
     let count = task.param_specs.len();
-    for param in &tree.params {
-        if param.number < 1 || usize::try_from(param.number).is_ok_and(|number| number > count) {
+    for number in &tree.params {
+        if *number < 1 || usize::try_from(*number).is_ok_and(|number| number > count) {
             return Some((
                 RejectReason::ParamSignatureMismatch,
                 format!(
-                    "the placeholder ${} is not a parameter of the task, which has {count}",
-                    param.number
+                    "the placeholder ${number} is not a parameter of the task, which has {count}"
                 ),
             ));
         }
@@ -358,14 +419,6 @@ fn task_tables(task: &TaskSpec) -> BTreeSet<String> {
         }
     }
     tables
-}
-
-/// The names of the function of a call, from the parsed identifier list.
-fn call_names(call: &pg_query::protobuf::FuncCall) -> Vec<&str> {
-    call.funcname
-        .iter()
-        .filter_map(|node| node_string(node))
-        .collect()
 }
 
 /// The text of a string node.

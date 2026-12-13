@@ -7,6 +7,7 @@
 pub mod guard;
 pub mod index;
 pub mod render;
+pub mod tree;
 pub mod types;
 
 pub use guard::{BASE_FUNCTIONS, MAX_SQL_BYTES, check_query};
