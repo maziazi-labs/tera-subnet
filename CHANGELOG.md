@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.0 (2026-12-13)
+
+
+### Features
+
+* **core:** wire types, error codes, constants, schemas, stub crates ([#40](https://github.com/maziazi-labs/tera-subnet/issues/40)) ([32a2255](https://github.com/maziazi-labs/tera-subnet/commit/32a2255d37535c0ccce730d27f5a1063e8dcd85f))
+* **scoring:** gate, penalties, raw score ([#49](https://github.com/maziazi-labs/tera-subnet/issues/49)) ([79736af](https://github.com/maziazi-labs/tera-subnet/commit/79736af86b8aaa6304f8dc8782e9e4992dd22756))
+* **sidecar:** five-command sidecar, Rust client, FakeSidecar ([#41](https://github.com/maziazi-labs/tera-subnet/issues/41)) ([977c748](https://github.com/maziazi-labs/tera-subnet/commit/977c74809099be7b32f687251e4d3284ffef048a))
+* **skeleton:** echo miner, minimal validator round, weights on testnet ([#45](https://github.com/maziazi-labs/tera-subnet/issues/45)) ([1a12cdb](https://github.com/maziazi-labs/tera-subnet/commit/1a12cdbd418ac33c67285207da8e55a6e6eda3bc))
+* **web:** astro scaffold, tokens, routes with fixtures ([#39](https://github.com/maziazi-labs/tera-subnet/issues/39)) ([672ba34](https://github.com/maziazi-labs/tera-subnet/commit/672ba34f5fc06c7ee1b110817840b78c48cf2f08))
+* **web:** the network page with the live and the snapshot modes ([#43](https://github.com/maziazi-labs/tera-subnet/issues/43)) ([3a4a74d](https://github.com/maziazi-labs/tera-subnet/commit/3a4a74dce88a1be18130a2d7bd12775a9da8a81e))
+
+
+### Bug Fixes
+
+* **ci:** the protected check accepts a change that the owner approved ([#48](https://github.com/maziazi-labs/tera-subnet/issues/48)) ([d90e025](https://github.com/maziazi-labs/tera-subnet/commit/d90e025bbe94a323f2fb0660665a8a48daa09ffe))
