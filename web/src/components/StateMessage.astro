@@ -1,0 +1,23 @@
+---
+/*
+ * The empty and the error state of a data-driven component (FRONTEND_SPEC.md section 5).
+ */
+interface Props {
+  readonly title: string;
+  readonly message: string;
+  readonly kind: 'empty' | 'error';
+}
+
+const { title, message, kind } = Astro.props;
+---
+
+<section
+  class:list={[
+    'rounded-block border border-border bg-surface-secondary p-6',
+    kind === 'error' && 'border-diff-wasteful',
+  ]}
+  aria-live="polite"
+>
+  <h2 class="text-lg font-semibold">{title}</h2>
+  <p class="mt-2 text-ink-muted">{message}</p>
+</section>
