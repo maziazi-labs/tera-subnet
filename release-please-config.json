@@ -7,18 +7,19 @@
   "include-v-in-tag": true,
   "changelog-path": "CHANGELOG.md",
   "packages": {
-    ".": {}
-  },
-  "extra-files": [
-    {
-      "type": "toml",
-      "path": "Cargo.toml",
-      "jsonpath": "$.workspace.package.version"
-    },
-    {
-      "type": "toml",
-      "path": "sidecar/pyproject.toml",
-      "jsonpath": "$.project.version"
+    ".": {
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "Cargo.toml",
+          "jsonpath": "$.workspace.package.version"
+        },
+        {
+          "type": "toml",
+          "path": "sidecar/pyproject.toml",
+          "jsonpath": "$.project.version"
+        }
+      ]
     }
-  ]
+  }
 }
