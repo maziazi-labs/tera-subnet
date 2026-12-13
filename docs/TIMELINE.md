@@ -66,7 +66,11 @@ No agent can do these. They are the owner actions of `docs/EXECUTION.md`.
 ## What the owner runs
 
 - `PGFIN_HUMAN_UPDATE=1 cargo xtask protect-tests --update --base origin/main` in a terminal: the
-  manifest of the protected set is written by a human, never by an agent (section 12.2).
+  manifest of the protected set is written by a human, never by an agent (section 12.2). The owner
+  records it in **every** pull request that changes the protected set, because the protected set
+  hashes `crates/tera-spec-tests/**` and every feature rewrites the bodies of the pending tests. A
+  pull request without the recorded manifest fails the check of M1, even when the owner approved it
+  with the label, and the next push to `main` goes red.
 - The release pull request of release-please: it opens on every push to `main` and carries the
   version of the whole repository.
 - The live check of the release train: `scripts/check_testnet.sh --skeleton` and
