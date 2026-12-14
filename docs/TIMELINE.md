@@ -1,51 +1,43 @@
 # Timeline
 
-The plan of `Dokumentasi.md` section 12.5 as a calendar: what has to be green on which day, which
-lanes run in parallel, and what only the owner can do. The dates are the targets of
-`release-gates.toml` and the calendar of `Dokumentasi.md` section 12.6. A slip and its reason go
-to `docs/FINDINGS.md`.
+The plan of `Dokumentasi.md` section 12.5 as a calendar: what has to be green on which day, which lanes run in parallel, and what only the owner can do. The dates are the targets of `release-gates.toml` and the calendar of `Dokumentasi.md` section 12.6. A slip and its reason go to `docs/FINDINGS.md`.
 
 ## The release train
 
-| Version | Target | Gate | What it means |
-| --- | --- | --- | --- |
-| `0.1.0` | 2026-12-18 | `scripts/check_testnet.sh --skeleton` | one signed round from validator to miner through two sidecars, one `set_weights` accepted on the Bittensor testnet (`test`) |
-| `0.2.0` | 2026-12-22 | `cargo nextest run -p tera-scoring -p tera-sql` | the scoring and the SQL guard are green, the pending lines of CM-09 to CM-13 are gone |
-| `0.3.0` | 2026-12-31 | `make verify-full` | the Docker integration suite is green, a local round with two miners ends with a round record |
-| `0.4.0` | 2027-01-03 | `scripts/check_testnet.sh --soak` | ten rounds, three miners, revealed weights |
-| `1.0.0-rc.1` | 2027-01-08 | `cargo xtask sync-docs --check` | the evidence table of the README, the deployed portal, the release assets and the GHCR images |
-| `1.0.0` | 2027-01-11 | `make verify-full` | every row above on the release commit, `docs/FINDINGS.md` current, no pending entry left for a Must item |
+| Version | Target | Status | Gate | What it means |
+| --- | --- | --- | --- | --- |
+| `0.1.0` | 2026-12-18 | Tagged 2026-12-13 (live check open in `#5`) | `scripts/check_testnet.sh --skeleton` | one signed round from validator to miner through two sidecars, one `set_weights` accepted on the Bittensor testnet (`test`) after owner action `#28` |
+| `0.2.0` | 2026-12-22 | Tagged 2026-12-13 (3 `T-10` spec bodies cleared in `#21`) | `cargo nextest run -p tera-scoring -p tera-sql` | scoring engine (`raw_score`, `dedup`, `tiers`, `ema`, `weight_vector`, `next_champion`) and `pg_query` SQL guard + canonical/plan hashes are merged and green |
+| `0.3.0` | 2026-12-31 | Next code milestone | `make verify-full` | `tera-tasks` (`#14`), `tera-sandbox` (`#15`), `evaluator` (`#16`), `tera-miner` strategies (`#19`), full `RoundRunner` (`#20`), and `WeightSetter` hardening (`#21`) are green with Docker integration tests and zero orphaned `T-09`..`T-21` pending entries |
+| `0.4.0` | 2027-01-03 | Planned | `scripts/check_testnet.sh --soak` | release tarballs, wheel, GHCR images (`#22`), and ten real rounds across three distinct miners with revealed weights on the Bittensor testnet (`test`) |
+| `1.0.0-rc.1` | 2027-01-08 | Planned | `cargo xtask sync-docs --check` | three-arm heterogeneous empirical `results.json` (`#23`), `/benchmarks` page (`#26`), unified Starlight `docs/`, FinOps multi-wedge whitepaper, README evidence table (`#24`), and deployed portal |
+| `1.0.0` | 2027-01-11 | Planned | `make verify-full` | every row above verified on the release commit, `docs/FINDINGS.md` current, no pending entry left for any Must item |
 
 ## The calendar
 
 | Date | Release and gate | What has to be green |
 | --- | --- | --- |
-| 2026-12-18 | `0.1.0`, gate `scripts/check_testnet.sh --skeleton` | the skeleton of CM-05 is merged; the owner registered the subnet on the Bittensor testnet (`test`) and set the on-chain `weights_version` to `SCORING_VERSION` |
-| 2026-12-22 | `0.2.0`, gate `cargo nextest run -p tera-scoring -p tera-sql`, and the HackQuest Checkpoint #2 closes | CM-09 and CM-12 have to be green, and that holds when the release `0.2.0` is green; CM-09 to CM-16 land in this window: the deduplication of CM-10, the tiering of CM-11, the canonical hash of CM-13, the task specs of CM-14, the sandbox of CM-15 and the evaluator of CM-16, and the pending lines of CM-09 to CM-13 are gone |
-| 2026-12-31 | `0.3.0`, gate `make verify-full` | the task specs of #14 and the sandbox of #15 are green, the miner service of #19 is green and the evaluator of #16 is green; the Docker integration suite is green and a local round with two miners ends with a round record |
-| 2027-01-03 | `0.4.0`, gate `scripts/check_testnet.sh --soak` | the anonymizer of #17 and the maintainability gate of #18 are green, the miner client of #20 and the weight setter of #21 are green; ten rounds with three miners end with revealed weights. The gate needs the three x86_64 miner hosts and the arm64 validator of owner action #32, and the subnet of owner action #28; they have to be ready before 2026-12-23, because the organizer is away from 23 December to 3 January |
-| 2027-01-08 and 2027-01-11 | `1.0.0-rc.1`, gate `cargo xtask sync-docs --check`, then `1.0.0`, gate `make verify-full` | the release assets and the GHCR images of #22, the empirical harness of #23, the documentation of #24 and the benchmarks page of #26 are green; the README carries the evidence table and the portal is deployed; every Must item is done, `docs/FINDINGS.md` is current and no pending entry is left |
-| 2027-01-12 22:59 WIB | the submission of HackQuest closes | owner action #36 sends the submission, and the pitch deck and the demo video of owner action #34 are done before it; the subnet, the miners, the validator and the portal stay live until the announcement on 2027-01-19 |
+| 2026-12-14 to 2026-12-18 | Complete live `0.1.0` gate (`#5`) & Wave A (`#78`, `#2`, `#14`, `#18`, `#19`, `#26`) | owner completes `#28` (register subnet on Bittensor testnet (`test`), run `start-call`, set `min_allowed_weights = 1` and `weights_version = 2`), `#29` (secrets), `#35` (confirm D6/D8/D23), and live `scripts/check_testnet.sh --skeleton`; Wave A coding worktrees land `#78`, `#2`, `#14`, `#18`, `#19`, and `#26` |
+| 2026-12-19 to 2026-12-22 | Wave B (`#15`, `#17`) + Wave C (`#16`) & HackQuest Checkpoint #2 | `tera-sandbox` (`#15`, Docker PG16 + `Int8`/`include` security fixes), `tera-sql` anonymizer & `tera-finops` CLI (`#17`), and `evaluator` (`#16`) are merged; owner provisions the 3 miner VMs (with 2 GB swap) and an `x86_64` validator host (`#32`) before the Dec 23 organizer holiday |
+| 2026-12-23 to 2026-12-31 | `0.3.0`, gate `make verify-full` (Waves D and E: `#20`, `#21`) | full multi-miner `RoundRunner`, persistent `PGFIN_STORE_DIR`, sidecar concurrency & reconnect fixes (`#20`), and `WeightSetter` hardening + clearing all remaining Must `pending.toml` lines (`#21`); Docker integration suite and a local multi-miner round are green |
+| 2027-01-01 to 2027-01-03 | `0.4.0`, gate `scripts/check_testnet.sh --soak` (Wave F: `#22`) | release assets, sidecar wheel, GHCR images, x86_64 determinism check, and operator runbook (`#22`) are green; ten real rounds with three distinct coldkey/strategy miners end with revealed weights on Bittensor testnet (`test`) |
+| 2027-01-04 to 2027-01-08 | `1.0.0-rc.1`, gate `cargo xtask sync-docs --check` (Waves G and H: `#23`, `#24`) | three-arm heterogeneous empirical harness writes `benchmarks/results.json` (`#23`), `/benchmarks` displays real numbers (`#26`), unified `docs/` + multi-wedge FinOps whitepaper + README evidence table ship (`#24`), and portal is live on Cloudflare Workers |
+| 2027-01-09 to 2027-01-11 | `1.0.0`, gate `make verify-full` + owner `#34` | pitch deck draft and 3 to 5 minute demo video (`#34`, citing only measured `benchmarks/results.json` figures); `1.0.0` release verified |
+| 2027-01-12 22:59 WIB | HackQuest submission closes | owner action `#36` submits repository, portal, video, deck, and live Bittensor testnet (`test`) netuid; keep subnet, miners, validator, and portal live until announcement on 2027-01-19 |
 
 ## The lanes that run in parallel
 
-One issue per commit of the plan, one pull request per issue, one worktree per issue. Two issues in
-the same lane that touch the same files run one after the other.
+One issue per commit of the plan, one pull request per issue, one `git worktree` per issue. See `docs/EXECUTION.md` for the exact shared-file merge rules and wave table.
 
-| Lane | Issues in order | Files |
+| Lane | Remaining issues in order | Primary files |
 | --- | --- | --- |
-| `lane:core` | CM-03, CM-06, CM-07, CM-08, CM-09, CM-10, CM-11 | `crates/tera-core/**`, `crates/tera-spec-tests/**`, `crates/tera-scoring/src/**` |
-| `lane:sql` | CM-12, CM-13, CM-17, CM-18 | `crates/tera-sql/**`, `crates/tera-cli/**` |
-| `lane:chain` | CM-04, CM-05, CM-19, CM-20, CM-21 | `sidecar/**`, `crates/tera-sidecar-client/**`, `crates/tera-miner/**`, `crates/tera-validator/**` |
-| `lane:sandbox` | CM-15, CM-16 | `crates/tera-sandbox/**`, `deploy/sandbox/**` |
-| `lane:ops` | CM-01, CM-02, CM-22 | `xtask/**`, `.github/workflows/pipeline.yml`, `packages/**` |
-| `lane:web` | CM-25, CM-26, CM-27 | `web/src/**`, `benchmarks/**` |
-| `lane:evidence` | owner actions O-06, O-07, O-09 | `docs/**`, the interviews, the pitch deck |
-
-The dependency graph of `docs/EXECUTION.md` gives the order inside the lanes: the core lane needs
-CM-09 before CM-10, and CM-10 before CM-11; the sql lane needs CM-12 before CM-13, CM-17 and
-CM-18; the chain lane needs CM-05 before CM-19, CM-05 and CM-16 before CM-20, and CM-11 and CM-20
-before CM-21.
+| `lane:ops` | `#78`, `#2`, `#22` | `release-please-config.json`, `xtask/src/protect.rs`, `.github/workflows/pipeline.yml`, `packages/**`, `Dockerfile`, `deploy/testnet.md` |
+| `lane:core` | `#14` | `crates/tera-tasks/**`, `tests/fixtures/sql/**` |
+| `lane:sql` | `#18` (Wave A), `#17` (Wave B) | `crates/tera-sql/src/{gate.rs,anonymize.rs,lib.rs}`, `crates/tera-cli/**` |
+| `lane:sandbox` | `#15` (Wave B), `#16` (Wave C) | `crates/tera-sandbox/**`, `deploy/sandbox/**`, `crates/tera-validator/src/evaluator.rs` |
+| `lane:chain` | `#19` (Wave A), `#20` (Wave D), `#21` (Wave E) | `crates/tera-miner/**`, `crates/tera-validator/src/{round.rs,miner_client.rs,weights.rs}`, `sidecar/src/tera_sidecar/{server.py,chain.py}` |
+| `lane:web` | `#26` (Wave A UI / Wave H data), `#24` (Wave H) | `web/src/**`, `docs/**`, `README.md`, `xtask/src/docs.rs` |
+| `lane:evidence` | `#23` (Wave G), owner `#33`, `#34`, `#36` | `crates/tera-cli/**`, `benchmarks/**`, `.github/workflows/empirical.yml` |
 
 ## The owner lane
 
@@ -53,25 +45,17 @@ No agent can do these. They are the owner actions of `docs/EXECUTION.md`.
 
 | Issue | Deadline | What it is |
 | --- | --- | --- |
-| #28 | 2026-12-18 | the wallets, the registration of the subnet on the Bittensor testnet (`test`) with the start call, the hyperparameters of section 2.6, and the on-chain `weights_version` of `SCORING_VERSION` |
-| #29 | 2026-12-18 | the secrets of the repository and the release-please setting of the organisation; every expiry date goes to `docs/FINDINGS.md` |
-| #35 | 2026-12-22 | the confirmation of the open decisions D6, D8 and D23 of section 15.2 |
-| #30 | 2027-01-03 | the rulesets on `main` and on the tags `v*` |
-| #31 | 2027-01-03 | the About text, the topics and the homepage of the repository |
-| #32 | 2026-12-23 | three free x86_64 miner hosts and the arm64 validator |
-| #33 | 2027-01-05 | five interviews with database administrators or database engineers, before the pitch deck is written |
-| #34 | 2027-01-10 | the pitch deck draft and the demo video of three to five minutes |
-| #36 | 2027-01-12 | the submission of HackQuest |
+| `#28` | 2026-12-18 (urgent before Dec 23) | wallets (4 distinct coldkeys), subnet registration on Bittensor testnet (`test`), `start-call`, hyperparameters (`commit_reveal_weights_enabled = true`, `min_allowed_weights = 1`, `weights_version = 2`), update `benchmarks/network.json` |
+| `#29` | 2026-12-18 | repository secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `GEMINI_API_KEY`, `GROQ_API_KEY`) and expiry dates in `docs/FINDINGS.md` |
+| `#35` | 2026-12-18 | confirm open decisions D6, D8, and D23 (`tera-subnet` / `tera-finops`) |
+| `#31` | 2026-12-22 | repository About description, FinOps/Bittensor topics, and deployed portal homepage URL |
+| `#32` | 2026-12-23 | three `$0` `x86_64` miner VMs (2x OCI `E2.1.Micro` + 1x Azure `B2ats_v2`, 2 GB swapfile, prebuilt venv, 3 distinct strategies) and portable validator (local `arm64` laptop now, lift-and-shift to OCI Ampere A1 `2 OCPU / 12 GB` Always Free or AWS/GCP free-credit `x86_64` VM; see `docs/SCALING_HOSTING.md`) |
+| `#33` | 2027-01-05 | five interviews with DBAs, FinOps leads, or database engineers covering SQL and Python ORM bottlenecks |
+| `#34` | 2027-01-10 | pitch deck draft and 3 to 5 minute demo video |
+| `#36` | 2027-01-12 | HackQuest submission |
 
 ## What the owner runs
 
-- `PGFIN_HUMAN_UPDATE=1 cargo xtask protect-tests --update --base origin/main` in a terminal: the
-  manifest of the protected set is written by a human, never by an agent (section 12.2). The owner
-  records it in **every** pull request that changes the protected set, because the protected set
-  hashes `crates/tera-spec-tests/**` and every feature rewrites the bodies of the pending tests. A
-  pull request without the recorded manifest fails the check of M1, even when the owner approved it
-  with the label, and the next push to `main` goes red.
-- The release pull request of release-please: it opens on every push to `main` and carries the
-  version of the whole repository.
-- The live check of the release train: `scripts/check_testnet.sh --skeleton` and
-  `scripts/check_testnet.sh --soak`. The CI never runs them.
+- `PGFIN_HUMAN_UPDATE=1 cargo xtask protect-tests --update --base origin/main` in an interactive terminal on every pull request that modifies `crates/tera-spec-tests/**` or another protected path (section 12.2). Without the re-recorded manifest, `main` goes red after merge.
+- The release pull request of `release-please` on `main` (carrying the repository version across `Cargo.toml`, `Cargo.lock`, `sidecar/pyproject.toml`, and `web/package.json` once `#78` lands).
+- Live checks on the Bittensor testnet (`test`): `scripts/check_testnet.sh --skeleton` (`#5`) and `scripts/check_testnet.sh --soak` (`v0.4.0`). CI never runs live chain checks.
