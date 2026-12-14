@@ -9,7 +9,7 @@ BASE ?= origin/main
 
 # xtask checks that `verify` runs. Later commits append their check here:
 # protect-tests (CM-02 and CM-08), gen-schema (CM-03), scoring-version-check (CM-09), sync-docs (CM-24).
-XTASK_CHECKS ?= language-boundary gen-schema
+XTASK_CHECKS ?= language-boundary gen-schema scoring-version-check
 
 .PHONY: help
 help: ## list the targets
