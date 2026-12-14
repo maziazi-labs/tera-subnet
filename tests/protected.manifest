@@ -33,7 +33,7 @@
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
       "74650b9f2b1ab26c1814ba0192a11ac39506fb2fee3449ed2c85e6f160d1caeb",
     "crates/tera-spec-tests/tests/anonymizer.rs":
-      "98cf49d3e7d1d75ef504f6dc6ce67e03217ff565fa4e70c33f6e06c8cf750b6e",
+      "ce43a4ec0ccdd2885ce655ac6db74ee4047aa10d0ff1546d4b916969c7b4fbfe",
     "crates/tera-spec-tests/tests/no_legacy.rs":
       "68765b8ef0a50631a14534eaf4c8825ef70a5d907a583a0571688eba48bc6fd9",
     "crates/tera-spec-tests/tests/scoring_formula.rs":
@@ -61,7 +61,7 @@
     "tests/golden/prng_vectors.json":
       "a80a75351e6491aebd6142f6f074d7fafa72f6fd5c41fad3dee09a94e69ca2a5",
     "tests/golden/scoring_golden.json":
-      "57e943eb065833168c1b8b920f53546c26d688be09dd179f507e565d6e32b346",
+      "3218decfb06c149e38475730a2b66c68c63a0b5b265536b9469940a269c44933",
     "tests/golden/sql_attack_corpus.json":
       "d22bcfda84c8b226f2b4188beedaa3c22294321b322ec00e30615d621c5f7f28",
     "xtask/src/protect.rs":

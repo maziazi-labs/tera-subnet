@@ -1582,6 +1582,13 @@ dependencies = [
 [[package]]
 name = "tera-cli"
 version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tera-core",
+ "tera-sql",
+ "tera-tasks",
+]
 
 [[package]]
 name = "tera-core"

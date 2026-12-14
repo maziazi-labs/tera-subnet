@@ -53,6 +53,6 @@ Operational note for small subnets (`n_miners <= 6`, including the 3-miner testn
 - Otherwise `rounds_unchanged` increments by `1`. Once `rounds_unchanged >= PLATEAU_TASK_ROUNDS` (`6`), `plateau_active` turns `true` so copy-zeroing relaxes until a new champion improves by at least `0.02`.
 - Operator requirement: validator storage (`PGFIN_STORE_DIR`) holds `champions/<task_id>.json` and `ema.json` and must be mounted on persistent storage across restarts to maintain consensus alignment with other validators.
 
-## Future evolution (`SCORING_VERSION` v3 and Phase 2+)
+## Future evolution (`SCORING_VERSION` v5 and Phase 2+)
 
 In post-MVP iterations, small-N bootstrapping can raise the `K` floor to `max(3, ceil(0.15 * n))`, plateau timing can align directly to chain `round_id` intervals to eliminate local restart drift, and Bittensor SDK v11 sub-mechanisms (`mechid`) allow assigning dedicated weight channels to PostgreSQL FinOps (`mechid = 0`), Python 3.12 FinOps (`mechid = 1`), and Rust/`PyO3` FinOps (`mechid = 2`).
