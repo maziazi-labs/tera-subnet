@@ -61,7 +61,7 @@
     "tests/golden/prng_vectors.json":
       "a80a75351e6491aebd6142f6f074d7fafa72f6fd5c41fad3dee09a94e69ca2a5",
     "tests/golden/scoring_golden.json":
-      "2debaf8ecbc1aa8d9eb8349359d6d273f6c966eda8f2aea20f5156bfa77bdb7a",
+      "57e943eb065833168c1b8b920f53546c26d688be09dd179f507e565d6e32b346",
     "tests/golden/sql_attack_corpus.json":
       "d22bcfda84c8b226f2b4188beedaa3c22294321b322ec00e30615d621c5f7f28",
     "xtask/src/protect.rs":

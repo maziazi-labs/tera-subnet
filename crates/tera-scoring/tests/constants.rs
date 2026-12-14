@@ -31,9 +31,10 @@ fn the_added_constants_hold_their_values() {
     assert_eq!(TIER_WEIGHT, 1.0 / 3.0);
     assert_eq!(PLATEAU_TASK_ROUNDS, 6);
     assert_eq!(MIN_R0, 5000);
-    // The version was raised to two by CM-09 with the gate, the penalties, and the raw score
-    // (rule V-7 of section 12.7), and the golden file of the scoring carries the same number.
-    assert_eq!(SCORING_VERSION, 2);
+    // The version was raised to two by CM-09 with the gate, the penalties, and the raw score,
+    // and to three by CM-17 with the canonical hash of a query (rule V-7 of section 12.7),
+    // and the golden file of the scoring carries the same number.
+    assert_eq!(SCORING_VERSION, 3);
 }
 
 #[test]
