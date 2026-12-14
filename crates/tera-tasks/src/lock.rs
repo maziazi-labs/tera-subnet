@@ -301,7 +301,7 @@ fn check_samples(spec: &TaskSpec, measurement: &AnchorMeasurement) -> Result<(),
     if measurement
         .domain_size
         .saturating_mul(measurement.average_result_bytes)
-        < 4 * measurement.max_sql_bytes
+        < 4_u64.saturating_mul(measurement.max_sql_bytes)
     {
         return Err(fail(
             "the size of the domain",
@@ -343,7 +343,17 @@ pub fn statement_timeout_ms(baseline_wall_ms: u64) -> u32 {
 /// Returns [`LockError`] when the file cannot be read or is not a lock file.
 pub fn read_lock(path: &Path) -> Result<TaskLock, LockError> {
     let text = fs::read_to_string(path)?;
-    Ok(serde_json::from_str(&text)?)
+    let lock: TaskLock = serde_json::from_str(&text)?;
+    if lock.schema_version != LOCK_SCHEMA_VERSION {
+        return Err(LockError::Rule {
+            rule: "the version of the lock file",
+            detail: format!(
+                "the lock file holds the version {}, the current one is {LOCK_SCHEMA_VERSION}",
+                lock.schema_version
+            ),
+        });
+    }
+    Ok(lock)
 }
 
 /// Write the lock file, atomically: the file is written next to the target, flushed, and renamed,

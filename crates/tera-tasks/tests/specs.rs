@@ -2,12 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
-use tera_core::types::TaskSpec;
+use tera_core::types::{DomainKind, TaskSpec};
 use tera_tasks::lock::{
     AnchorMeasurement, LockedTask, TaskLock, lock_task, read_lock, statement_timeout_ms, write_lock,
 };
 use tera_tasks::prng::SeedTag;
-use tera_tasks::sampler::{ParamValue, sample_set_with_anchor, sample_sets};
+use tera_tasks::sampler::{DomainSpec, ParamValue, sample_set_with_anchor, sample_sets};
 use tera_tasks::spec::load_spec;
 
 /// The directory of the specs of the crate.
@@ -298,4 +298,92 @@ fn a_window_of_dates_fills_two_parameters() {
         end >= start,
         "the window ends after it starts: {start} {end}"
     );
+}
+
+/// The domain of a kind, read from the entries of its table.
+fn domain_of(
+    kind: DomainKind,
+    entries: Vec<(&str, toml::Value)>,
+) -> Result<DomainSpec, tera_tasks::sampler::DomainError> {
+    let mut table = toml::Table::new();
+    for (key, value) in entries {
+        table.insert(key.to_string(), value);
+    }
+    DomainSpec::read("d", kind, &table)
+}
+
+/// The domains that do not hold what the generator of the reference can draw are refused.
+#[test]
+fn the_domains_that_the_generator_cannot_draw_are_refused() {
+    assert!(
+        domain_of(
+            DomainKind::IntRange,
+            vec![
+                ("min", toml::Value::Integer(0)),
+                ("max", toml::Value::Integer(10_000_000_000)),
+            ]
+        )
+        .is_err(),
+        "the range of more than 2^32 values is refused"
+    );
+    assert!(
+        domain_of(
+            DomainKind::IntRange,
+            vec![
+                ("min", toml::Value::Integer(i64::MIN)),
+                ("max", toml::Value::Integer(i64::MAX)),
+            ]
+        )
+        .is_err(),
+        "the range that overflows is refused"
+    );
+    assert!(
+        domain_of(
+            DomainKind::DateRange,
+            vec![
+                ("start", toml::Value::String("2026-12-31".to_string())),
+                ("end", toml::Value::String("2026-01-01".to_string())),
+            ]
+        )
+        .is_err(),
+        "the range that ends before it starts is refused"
+    );
+    assert!(
+        domain_of(
+            DomainKind::DateRange,
+            vec![
+                ("start", toml::Value::String("2026-02-31".to_string())),
+                ("end", toml::Value::String("2026-03-01".to_string())),
+            ]
+        )
+        .is_err(),
+        "the day the month does not have is refused"
+    );
+    assert!(
+        domain_of(
+            DomainKind::DateWindow,
+            vec![
+                ("start_min", toml::Value::String("2026-11-30".to_string())),
+                ("start_max", toml::Value::String("2026-01-01".to_string())),
+                ("span_min", toml::Value::Integer(7)),
+                ("span_max", toml::Value::Integer(60)),
+            ]
+        )
+        .is_err(),
+        "the window that ends before it starts is refused"
+    );
+}
+
+/// The lock file of another version is refused.
+#[test]
+fn a_lock_file_of_another_version_is_refused() {
+    let mut lock = TaskLock::new();
+    lock.schema_version = 99;
+    let path = std::env::temp_dir().join(format!("tera-tasks-version-{}.json", std::process::id()));
+    write_lock(&path, &lock).unwrap_or_else(|error| panic!("the lock file: {error}"));
+    assert!(
+        read_lock(&path).is_err(),
+        "the lock file of another version is refused"
+    );
+    std::fs::remove_file(&path).expect("the lock file is removed");
 }

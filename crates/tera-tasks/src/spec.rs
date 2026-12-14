@@ -30,6 +30,8 @@ pub enum SpecError {
     Parse(toml::de::Error),
     /// A domain of the spec is malformed.
     Domain(DomainError),
+    /// The lock file of the tasks is broken.
+    Lock(LockError),
     /// The spec does not hold what section 10 asks for.
     Invalid(String),
 }
@@ -40,6 +42,7 @@ impl std::fmt::Display for SpecError {
             Self::Io(error) => write!(formatter, "the task spec: {error}"),
             Self::Parse(error) => write!(formatter, "the task spec is not valid TOML: {error}"),
             Self::Domain(error) => write!(formatter, "the task spec: {error}"),
+            Self::Lock(error) => write!(formatter, "the task spec: {error}"),
             Self::Invalid(detail) => write!(formatter, "the task spec: {detail}"),
         }
     }
@@ -62,6 +65,12 @@ impl From<toml::de::Error> for SpecError {
 impl From<DomainError> for SpecError {
     fn from(error: DomainError) -> Self {
         Self::Domain(error)
+    }
+}
+
+impl From<LockError> for SpecError {
+    fn from(error: LockError) -> Self {
+        Self::Lock(error)
     }
 }
 
@@ -164,11 +173,15 @@ impl RawTaskToml {
                 round_digits: raw.round_digits,
             })
             .collect();
-        let statement_timeout_ms = self.statement_timeout_ms.unwrap_or_else(|| {
-            locked
-                .and_then(|lock| lock.tasks.get(&self.task_id))
-                .map_or(MIN_STATEMENT_TIMEOUT_MS, |task| task.statement_timeout_ms)
-        });
+        let statement_timeout_ms = locked
+            .and_then(|lock| lock.tasks.get(&self.task_id))
+            .map_or_else(
+                || {
+                    self.statement_timeout_ms
+                        .unwrap_or(MIN_STATEMENT_TIMEOUT_MS)
+                },
+                |task| task.statement_timeout_ms,
+            );
         let spec = TaskSpec {
             task_id: self.task_id.clone(),
             tier: self.tier,
@@ -201,7 +214,15 @@ fn names_of(domain: &ParamDomain) -> Vec<&str> {
 fn validate_signature(spec: &TaskSpec) -> Result<(), SpecError> {
     let mut expected: Vec<&str> = Vec::new();
     for domain in &spec.param_domains {
-        expected.extend(names_of(domain));
+        let names = names_of(domain);
+        if domain.kind == DomainKind::DateWindow && names.len() != 2 {
+            return Err(SpecError::Invalid(format!(
+                "the window {} names {} parameters, two are needed",
+                domain.name,
+                names.len()
+            )));
+        }
+        expected.extend(names);
     }
     let actual: Vec<&str> = spec
         .param_specs
@@ -237,7 +258,11 @@ pub fn lock_path(spec_path: &Path) -> PathBuf {
 pub fn load_spec(path: &Path) -> Result<TaskSpec, SpecError> {
     let text = fs::read_to_string(path)?;
     let raw: RawTaskToml = toml::from_str(&text)?;
-    let lock = read_lock_of(path).ok();
+    let lock = match read_lock_of(path) {
+        Ok(lock) => Some(lock),
+        Err(LockError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(SpecError::Lock(error)),
+    };
     raw.hydrate(lock.as_ref())
 }
 

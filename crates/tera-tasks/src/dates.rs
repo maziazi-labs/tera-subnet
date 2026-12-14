@@ -50,7 +50,8 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
 ///
 /// # Errors
 ///
-/// Returns [`DateError::Malformed`] when the text is not a date of that form.
+/// Returns [`DateError::Malformed`] when the text is not a date of that form, and
+/// [`DateError::OutOfRange`] when the year is outside the range of the calendar.
 pub fn parse_date(text: &str) -> Result<i64, DateError> {
     let malformed = || DateError::Malformed(text.to_string());
     let mut parts = text.split('-');
@@ -66,7 +67,14 @@ pub fn parse_date(text: &str) -> Result<i64, DateError> {
     if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return Err(malformed());
     }
-    Ok(days_from_civil(year, month, day))
+    if !(1..=9999).contains(&year) {
+        return Err(DateError::OutOfRange(text.to_string()));
+    }
+    let days = days_from_civil(year, month, day);
+    if civil_from_days(days) != (year, month, day) {
+        return Err(malformed());
+    }
+    Ok(days)
 }
 
 /// The date of a day number, as `YYYY-MM-DD`.

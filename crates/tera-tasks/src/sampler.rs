@@ -14,6 +14,9 @@ use crate::prng::{SeedTag, SplitMix64, below, seed32};
 /// The most draws a redraw makes before it keeps the last one (section 8.3).
 pub const MAX_REDRAWS: u32 = 64;
 
+/// The most values a domain may hold; the generator of the reference draws no more.
+const MAX_VALUES: i64 = 1 << 32;
+
 /// The error of a domain of a task spec.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DomainError {
@@ -231,10 +234,23 @@ impl DomainSpec {
             })?,
             None => 1,
         };
-        if step < 1 || max < min || (max - min) % step != 0 {
+        let span = max.checked_sub(min);
+        let Some(span) = span else {
             return Err(DomainError::OutOfRange {
                 domain: domain.to_string(),
                 key: "min".to_string(),
+            });
+        };
+        if step < 1 || max < min || span % step != 0 {
+            return Err(DomainError::OutOfRange {
+                domain: domain.to_string(),
+                key: "min".to_string(),
+            });
+        }
+        if span / step + 1 > MAX_VALUES {
+            return Err(DomainError::OutOfRange {
+                domain: domain.to_string(),
+                key: "max".to_string(),
             });
         }
         Ok(Self::IntRange { min, max, step })
@@ -244,10 +260,18 @@ impl DomainSpec {
     fn read_date_range(domain: &str, table: &toml::Table) -> Result<Self, DomainError> {
         let start = read_text(domain, table, "start")?;
         let end = read_text(domain, table, "end")?;
-        if parse_date(&start).is_err() || parse_date(&end).is_err() {
+        let first = parse_date(&start);
+        let last = parse_date(&end);
+        let (Ok(first), Ok(last)) = (first, last) else {
             return Err(DomainError::OutOfRange {
                 domain: domain.to_string(),
                 key: "start".to_string(),
+            });
+        };
+        if last < first {
+            return Err(DomainError::OutOfRange {
+                domain: domain.to_string(),
+                key: "end".to_string(),
             });
         }
         Ok(Self::DateRange { start, end })
@@ -259,11 +283,15 @@ impl DomainSpec {
         let start_max = read_text(domain, table, "start_max")?;
         let span_min = read_integer(domain, table, "span_min")?;
         let span_max = read_integer(domain, table, "span_max")?;
-        if parse_date(&start_min).is_err()
-            || parse_date(&start_max).is_err()
-            || span_min < 0
-            || span_max < span_min
-        {
+        let first = parse_date(&start_min);
+        let last = parse_date(&start_max);
+        let (Ok(first), Ok(last)) = (first, last) else {
+            return Err(DomainError::OutOfRange {
+                domain: domain.to_string(),
+                key: "start_min".to_string(),
+            });
+        };
+        if last < first || span_min < 0 || span_max < span_min {
             return Err(DomainError::OutOfRange {
                 domain: domain.to_string(),
                 key: "start_min".to_string(),
