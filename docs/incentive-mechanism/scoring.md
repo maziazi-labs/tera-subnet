@@ -1,122 +1,83 @@
 # The raw score
 
-This page holds the part of the scoring that CM-09 built: the gate, the two penalties, and the
-raw score of one candidate. The deduplication, the tiering, and the champion follow in the later
-commits of the scoring engine.
+This page documents the gate, the two penalties, and the raw score of one candidate implemented in `crates/tera-scoring/src/score.rs` (CM-09). Deduplication is in `dedup.md`, and tiering, moving averages, weight vectors, and the champion reference are in `tiers-and-champion.md`.
 
 ## The anchor
 
-Every candidate is measured against the anchor of the task: the original query on the original
-schema with no new indexes. The validator measures the anchor in the same image and with the same
-settings as the candidates, at the start of the evaluation window, and the anchor never comes
-from a miner.
+Every candidate is measured against the fixed anchor of the task: the original query on the original schema with no new indexes. The validator measures the anchor itself in the same image and with the same settings as the candidates at the start of the evaluation window. The anchor never comes from a miner and never moves across rounds, preventing score erosion.
 
 | Name | Meaning |
 | --- | --- |
-| `R0` | Buffer I/O of the anchor. |
-| `C0` | Planner cost of the anchor. |
-| `L0` | Node count of the plan of the anchor query. |
+| `R0` | Top-node Buffer I/O of the anchor (`shared_hit + shared_read + temp_read + temp_written`). |
+| `C0` | Top-node planner cost of the anchor (`default_statistics_target = 10000`). |
+| `L0` | SQL parse-tree (AST) node count of the anchor query from `pg_query`. |
 
 ## The candidate
 
 | Name | Meaning |
 | --- | --- |
-| `R` | Buffer I/O of the candidate. |
-| `C` | Planner cost of the candidate. |
-| `L` | Node count of the plan of the candidate query. |
-| `index_ratio` | Size of the new indexes over the size of the tables that received a new index. |
+| `R` | Top-node Buffer I/O of the candidate. |
+| `C` | Top-node planner cost of the candidate. |
+| `L` | SQL parse-tree (AST) node count of the candidate query from `pg_query`. |
+| `index_ratio` | Total size of new indexes divided by the size of the tables that received a new index. |
 
-The buffer count and the planner cost are the medians over the three measured parameter sets. The
-buffer count of a plan node holds the reads and the writes of that node and of its children, and
-the planning buffers are not counted. The index ratio is `0.0` when the candidate adds no index,
-so that nothing is divided by zero.
+The buffer count and planner cost are medians over the three measured parameter sets. Top-node buffer counts from `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON)` include child nodes, and planning buffers are excluded. When a candidate adds no index, `index_ratio` is `0.0`.
 
 ## The gate
 
-The gate `G` is one or zero. It is one when the static guard passes, the maintainability gate
-passes, the results of the candidate are equal to the results of the anchor on every parameter set
-and on both instances of the data set, no statement of the miner timed out or failed, every
-measured set is stable, and the index ratio is at most one. Any other case closes the gate, and
-the reason of the failure is the reason of the entry. A closed gate gives the score of zero, no
-matter what the candidate did.
+The gate `G` is `1` or `0`. It is `1` only when all of the following hold:
+
+1. The static `pg_query` AST guard and index rules pass (at most 3 new indexes).
+2. The Rust maintainability gate passes.
+3. Exact row results match the anchor on every public and post-deadline hidden parameter set across both dataset instances (`main` and `alt`).
+4. No statement times out or fails, and repeated measurements stay within `STABILITY_TOL` (`0.005`).
+5. `index_ratio <= 1.0`.
+
+Any failure closes the gate (`G = 0`) with its explicit reject reason, yielding a score of `0`.
 
 ## The penalties
 
-Two penalties soften the score of a candidate that buys its result with the size of its indexes
-or with the size of its plan.
+Two exponential penalties discourage buying I/O reduction through excessive storage overhead or bloated SQL rewrites:
 
-```
+```text
 X = exp(-0.5 * max(0, index_ratio - 0.25))
-P = exp(-0.25 * max(0, L / L0 - 3))
+P = exp(-0.25 * max(0, L / L0 - 3.0))
 ```
 
-`X` is one while the new indexes stay below a quarter of the size of the tables they index, and it
-falls with the half of the excess above that. `P` is one while the plan of the candidate stays
-below three times the plan of the anchor, and it falls with a quarter of the excess above that.
-A candidate that adds no index has the ratio of zero and the penalty `X` of one, and a candidate
-with the plan of the anchor has the ratio of one and the penalty `P` of one.
+- `X` stays `1.0` while new indexes remain at or below 25% of the touched base tables, then decays with rate `0.5` above `0.25`.
+- `P` stays `1.0` while the candidate SQL parse-tree node count `L` remains at or below 3x the anchor AST node count `L0`, then decays with rate `0.25` above `3.0`.
 
 ## The raw score
 
-```
+```text
 I = G * (0.75 * max(0, (R0 - R) / R0) + 0.25 * max(0, (C0 - C) / C0)) * X * P
 ```
 
-The score of a candidate is the product of the gate, the improvement, and the two penalties. The
-improvement is the share of the buffer count that the candidate saves, with the weight of `0.75`,
-plus the share of the planner cost that it saves, with the weight of `0.25`. A candidate that
-saves nothing has the score of zero, and a candidate that is slower or more expensive than the
-anchor never has a negative share.
+The improvement blends Buffer I/O reduction at weight `0.75` and planner cost reduction at weight `0.25`. Regression on either term clamps at `0.0` (never negative). The raw score lies in `[0, 1]` and is monotone non-increasing in `R`, `C`, `index_ratio`, and `L`.
 
-The score is between zero and one. It never grows with the buffer count, with the planner cost,
-with the index ratio, or with the node count of the plan.
+## The hard cap and residual trade-off (R-14)
 
-## The hard cap
-
-A candidate that adds more index than the size of the tables it indexes has an index ratio above
-one. The gate of that candidate is closed, the reason of the entry is `INDEX_SIZE_HARD_CAP`, and
-its score is zero.
-
-The cap does not remove the region between a quarter and one. A candidate with a ratio of exactly
-one keeps the soft penalty of the index and can still beat a compact honest candidate: the case G
-of the golden file scores 0.549831 and the case D scores 0.5. The residual risk R-14 of the
-specification holds that gap, and the limit of three new indexes bounds it.
+A candidate with `index_ratio > 1.0` closes the gate with `INDEX_SIZE_HARD_CAP` and scores `0`. Between `0.25` and `1.0`, the soft penalty `X` applies: golden case G (`index_ratio = 1.0`) scores `0.549831`, which can still exceed a compact rewrite with a smaller I/O cut (case D scores `0.5`). The three-index limit bounds this region in Phase 1; Phase 1.5 and `SCORING_VERSION` v3 plan workload write-intensity weighting from `pg_stat_user_tables` and a steeper `X_K` decay.
 
 ## The constants
 
 | Constant | Value | Meaning |
 | --- | --- | --- |
-| `W_R` | 0.75 | Weight of the buffer count in the improvement. |
-| `W_C` | 0.25 | Weight of the planner cost in the improvement. |
-| `X_K` | 0.5 | Scale of the penalty of the index. |
-| `X_THRESHOLD` | 0.25 | Index ratio below which the penalty of the index is one. |
-| `INDEX_RATIO_HARD` | 1.0 | Index ratio above which the gate is closed. |
-| `P_K` | 0.25 | Scale of the penalty of the plan. |
-| `P_THRESHOLD` | 3.0 | Plan ratio below which the penalty of the plan is one. |
-| `MIN_R0` | 5000 | Least buffer count of an anchor that may be scored. |
+| `W_R` | `0.75` | Weight of Buffer I/O reduction. |
+| `W_C` | `0.25` | Weight of planner cost reduction. |
+| `X_K` | `0.5` | Decay rate of the index-size penalty above `X_THRESHOLD`. |
+| `X_THRESHOLD` | `0.25` | Free index-ratio allowance where `X = 1.0`. |
+| `INDEX_RATIO_HARD` | `1.0` | Hard gate cap above which `G = 0` (`INDEX_SIZE_HARD_CAP`). |
+| `P_K` | `0.25` | Decay rate of the SQL AST bloat penalty above `P_THRESHOLD`. |
+| `P_THRESHOLD` | `3.0` | Free AST-size ratio `L / L0` where `P = 1.0`. |
+| `MIN_R0` | `5000` | Minimum anchor Buffer I/O required for task registration. |
 
-## The anchor of a task has to be valid
+## Alternatives considered
 
-The raw score returns an error when the buffer count of the anchor is below `MIN_R0`, when the
-planner cost of the anchor is zero or negative, when the node count of the anchor is zero, or
-when any measured value is not a number or is negative. The floor of the buffer count is checked
-once, when the task is registered, and not in every round.
+- **Wall-clock latency (rejected):** varies across validator CPU models, thermal throttling, and host page caches, breaking Bittensor validator consensus (`vtrust`). Top-node PostgreSQL 16 Buffer I/O (`shared_hit + shared_read + temp_read + temp_written`) with `jit = off`, `max_parallel_workers_per_gather = 0`, and baked `default_statistics_target = 10000` is invariant across repeated runs (`Dokumentasi.md` section 9.7).
+- **Planner cost alone (rejected):** depends purely on catalog statistics and can be gamed without reducing actual page reads.
+- **Moving baseline (rejected):** replacing the anchor baseline with the previous winner shrinks scores toward zero as tasks converge and desynchronizes validators with different local histories. `tera-subnet` keeps a fixed anchor baseline and publishes the champion only as a copy-filtering reference (`tiers-and-champion.md`).
 
-## The version of the formula
+## Version coupling and platform determinism
 
-`SCORING_VERSION` in `crates/tera-scoring/src/constants.rs` is the version of the formula. It was
-raised to two with this commit, and the file `tests/golden/scoring_golden.json` carries the same
-number, so that the tests hold the version of the code. The owner of the subnet sets the
-on-chain hyperparameter `weights_version` to the same number on the Bittensor testnet (`test`),
-so that the validators and the miners of the subnet read the same formula.
-
-Every change of the sources of `crates/tera-scoring` raises the version by one and changes a page
-of this folder in the same pull request. The rules V-7 and V-10 of section 12 of the
-specification hold that obligation.
-
-## The same result on every platform
-
-The engine computes `exp` and `pow` through the `libm` crate only, so that every platform agrees
-on the result of a round and every validator computes the same weight. The values of the golden
-file hold within a tolerance of 1e-6, and the tests of the crate read that file instead of
-writing the numbers in the test.
+`SCORING_VERSION` in `crates/tera-scoring/src/constants.rs` is `2` and matches `tests/golden/scoring_golden.json`. The validator passes `SCORING_VERSION` as `version_key` to `SetWeights`, and the subnet owner sets the on-chain hyperparameter `weights_version` to the same integer on the Bittensor testnet (`test`). All `exp` and `pow` operations call `libm` exclusively so every host produces identical weights within the golden tolerance (`1e-6`).
