@@ -80,7 +80,9 @@ pub const MAX_EVAL_PER_ROUND: usize = 16;
 ///
 /// CM-09 raised it to two with the gate, the penalties, and the raw score, so that the change
 /// of the formula reaches the validators and the owners of the subnet through the version key.
-/// CM-17 raised it to three with the canonical hash of a query, which erases the location of
+/// CM-15 raised it to three with the sandbox and its measurement, which rule V-7 keeps as a
+/// path of the consensus.
+/// CM-17 raised it to four with the canonical hash of a query, which erases the location of
 /// every nested message of the parse tree, so that the hash of a query no longer follows
 /// the whitespace of its nested parts.
-pub const SCORING_VERSION: u64 = 3;
+pub const SCORING_VERSION: u64 = 4;

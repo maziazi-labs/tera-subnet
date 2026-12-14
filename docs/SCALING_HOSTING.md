@@ -68,7 +68,7 @@ When you want 24/7 uptime without laptop sleep (`R-25`), choose either zero-cost
 When moving from testnet demo (`3` to `8` miners) to mainnet scale (`64` to `256` UIDs) and expanding to Phase 1.5 (`/v1/jobs`), Phase 2 (Python 3.12 `sys.monitoring` + `tracemalloc`, `mechid = 1`), and Phase 3 (Rust/`PyO3`, `mechid = 2`):
 
 - **Vertical Validator Scale:** Move the same `systemd` / Docker Compose unit onto an `8 vCPU / 16 to 32 GB` `x86_64` host and raise `MAX_CONCURRENT_SANDBOXES` (`2 -> 8`) so evaluation capacity scales linearly from `16` to `64+` candidates per round.
-- **Zero-Idle Evaluation Optimizations (Phase 1.5 / `SCORING_VERSION` v4):** Pre-warm sandbox containers during the idle 600-second `COLLECT_BLOCKS` window, run a fast-fail 1-set equivalence sieve (`public[0]` + `hidden[0]`) before full 9-run `EXPLAIN` measurement, and add immunity-aware stratified sampling from metagraph `block_at_registration`.
+- **Zero-Idle Evaluation Optimizations (Phase 1.5 / `SCORING_VERSION` v5):** Pre-warm sandbox containers during the idle 600-second `COLLECT_BLOCKS` window, run a fast-fail 1-set equivalence sieve (`public[0]` + `hidden[0]`) before full 9-run `EXPLAIN` measurement, and add immunity-aware stratified sampling from metagraph `block_at_registration`.
 - **Multi-Wedge Isolation:** Add dedicated sandbox runner images per workload cartridge (`postgres16`, `python312-2pass`, `rust-pyo3`) feeding the exact same `tera-scoring` kernel and `PGFIN_STORE_DIR` persistence layout.
 
 ## 4. Cutover checklist (Laptop -> Cloud VM)

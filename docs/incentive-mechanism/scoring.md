@@ -57,7 +57,7 @@ The improvement blends Buffer I/O reduction at weight `0.75` and planner cost re
 
 ## The hard cap and residual trade-off (R-14)
 
-A candidate with `index_ratio > 1.0` closes the gate with `INDEX_SIZE_HARD_CAP` and scores `0`. Between `0.25` and `1.0`, the soft penalty `X` applies: golden case G (`index_ratio = 1.0`) scores `0.549831`, which can still exceed a compact rewrite with a smaller I/O cut (case D scores `0.5`). The three-index limit bounds this region in Phase 1; Phase 1.5 and `SCORING_VERSION` v4 plan workload write-intensity weighting from `pg_stat_user_tables` and a steeper `X_K` decay.
+A candidate with `index_ratio > 1.0` closes the gate with `INDEX_SIZE_HARD_CAP` and scores `0`. Between `0.25` and `1.0`, the soft penalty `X` applies: golden case G (`index_ratio = 1.0`) scores `0.549831`, which can still exceed a compact rewrite with a smaller I/O cut (case D scores `0.5`). The three-index limit bounds this region in Phase 1; Phase 1.5 and `SCORING_VERSION` v5 plan workload write-intensity weighting from `pg_stat_user_tables` and a steeper `X_K` decay.
 
 ## The constants
 
@@ -80,4 +80,4 @@ A candidate with `index_ratio > 1.0` closes the gate with `INDEX_SIZE_HARD_CAP` 
 
 ## Version coupling and platform determinism
 
-`SCORING_VERSION` in `crates/tera-scoring/src/constants.rs` is `3` and matches `tests/golden/scoring_golden.json`. CM-17 raised it to three because the canonical hash of a query is a consensus path: the hash erases the location of every nested message of the parse tree, so that the hash of a query no longer follows the whitespace of its nested parts. The validator passes `SCORING_VERSION` as `version_key` to `SetWeights`, and the subnet owner sets the on-chain hyperparameter `weights_version` to the same integer on the Bittensor testnet (`test`). All `exp` and `pow` operations call `libm` exclusively so every host produces identical weights within the golden tolerance (`1e-6`).
+`SCORING_VERSION` in `crates/tera-scoring/src/constants.rs` is `4` and matches `tests/golden/scoring_golden.json`. CM-09 raised it to two with the gate, the penalties, and the raw score, CM-15 raised it to three with the sandbox (`crates/tera-sandbox`), whose measurement of the buffers and of the plan of a candidate is a path of the consensus under rule V-7 of section 12.7, and CM-17 raised it to four with the canonical hash of a query, which erases the location of every nested message of the parse tree, so that the hash of a query no longer follows the whitespace of its nested parts. The validator passes `SCORING_VERSION` as `version_key` to `SetWeights`, and the subnet owner sets the on-chain hyperparameter `weights_version` to the same integer on the Bittensor testnet (`test`). All `exp` and `pow` operations call `libm` exclusively so every host produces identical weights within the golden tolerance (`1e-6`).

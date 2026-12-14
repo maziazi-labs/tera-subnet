@@ -31,7 +31,7 @@ sum(D) = 1.0 + 0.1 * sum_{r=2..n} (1 / r)
 
 For `n = 10`, total `D` is `1.192897` (at most 19.3% above a single hotkey before weight normalization). Because tier eligibility requires `E > THETA = 0.05` and every rank `r >= 2` has `D <= 0.05` while `I <= 1.0`, rank `r >= 2` duplicates do not clear the eligibility floor in Phase 1.
 
-## Recorded trade-offs (R-13) and v4 roadmap
+## Recorded trade-offs (R-13) and v5 roadmap
 
 - **Deterministic lottery vs. arrival time:** Arrival timestamps differ across validators due to network latency and would break consensus (`vtrust`). Using a finalized post-deadline block hash keeps cluster ordering identical across validators.
-- **Transitive coldkey edges:** In Phase 1 (owner decision D12), coldkey edges share the same union-find graph as hash edges, which means one coldkey submitting across two distinct plan shapes merges them into a single component (`test s4_f`). `SCORING_VERSION` v4 plans two-stage deduplication (cluster first by solution hashes, then decay per coldkey independently) to prevent intentional cross-cluster bridging while preserving the `1.192897` Sybil bound.
+- **Transitive coldkey edges:** In Phase 1 (owner decision D12), coldkey edges share the same union-find graph as hash edges, which means one coldkey submitting across two distinct plan shapes merges them into a single component (`test s4_f`). `SCORING_VERSION` v5 plans two-stage deduplication (cluster first by solution hashes, then decay per coldkey independently) to prevent intentional cross-cluster bridging while preserving the `1.192897` Sybil bound.
