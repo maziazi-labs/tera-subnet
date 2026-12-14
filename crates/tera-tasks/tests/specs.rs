@@ -8,7 +8,7 @@ use tera_tasks::lock::{
 };
 use tera_tasks::prng::SeedTag;
 use tera_tasks::sampler::{DomainSpec, ParamValue, sample_set_with_anchor, sample_sets};
-use tera_tasks::spec::load_spec;
+use tera_tasks::spec::{RawTaskToml, load_spec};
 
 /// The directory of the specs of the crate.
 fn specs_dir() -> PathBuf {
@@ -386,4 +386,77 @@ fn a_lock_file_of_another_version_is_refused() {
         "the lock file of another version is refused"
     );
     std::fs::remove_file(&path).expect("the lock file is removed");
+}
+
+/// A window of dates names exactly two parameters of the signature.
+#[test]
+fn a_window_names_two_parameters() {
+    let raw: RawTaskToml = toml::from_str(
+        r#"
+task_id = "window"
+tier = "index_tuning"
+dataset_id = "window_v1"
+ddl = ["CREATE TABLE t (id int);"]
+query = "SELECT id FROM t WHERE a >= $1 AND a < $2"
+param_specs = [{ name = "from", pg_type = "date" }]
+param_domains = [
+  { name = "from", kind = "date_window", spec = { start_min = "2026-01-01", start_max = "2026-11-30", span_min = 7, span_max = 60 } },
+]
+result_order = "any"
+columns = [{ kind = "int" }]
+min_result_rows = 1
+"#,
+    )
+    .expect("the spec is valid TOML");
+    assert!(
+        raw.hydrate(None).is_err(),
+        "the window that names one parameter is refused"
+    );
+}
+
+/// The lock holds the measured time budget of the task.
+#[test]
+fn the_lock_holds_the_measured_budget() {
+    let raw: RawTaskToml = toml::from_str(
+        r#"
+task_id = "measured"
+tier = "index_tuning"
+dataset_id = "measured_v1"
+ddl = ["CREATE TABLE t (id int);"]
+query = "SELECT id FROM t"
+param_specs = []
+param_domains = []
+result_order = "any"
+columns = [{ kind = "int" }]
+min_result_rows = 1
+statement_timeout_ms = 9000
+"#,
+    )
+    .expect("the spec is valid TOML");
+    let mut lock = TaskLock::new();
+    lock.tasks.insert(
+        "measured".to_string(),
+        LockedTask {
+            family: "measured".to_string(),
+            image_digest: "sha256:0".repeat(32),
+            postgres_version: 16,
+            arch: "aarch64".to_string(),
+            r0: 12_345,
+            c0: 42_000.5,
+            l0: 50,
+            baseline_wall_ms: 1_200,
+            statement_timeout_ms: 12_000,
+            allowed_tenants: None,
+        },
+    );
+    let spec = raw.hydrate(Some(&lock)).expect("the spec holds");
+    assert_eq!(
+        spec.statement_timeout_ms, 12_000,
+        "the measured budget of the lock wins"
+    );
+    let spec = raw.hydrate(None).expect("the spec holds");
+    assert_eq!(
+        spec.statement_timeout_ms, 9_000,
+        "the budget of the file is used when there is no lock"
+    );
 }
