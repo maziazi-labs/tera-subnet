@@ -43,6 +43,9 @@ tera-miner = { path = "../tera-miner" }
 # The sandbox of the container (CM-15) and the runtime of the tests that need it.
 tera-sandbox = { path = "../tera-sandbox" }
 tera-sidecar-client = { path = "../tera-sidecar-client" }
+# The evaluator of the validator (CM-16) and the trait of the sandbox of the tests.
+tera-validator = { path = "../tera-validator" }
+async-trait = "0.1"
 tokio = { version = "1.54", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
 tower = { version = "0.5", features = ["util"] }
 

@@ -13,31 +13,157 @@
 //! `tests/golden/prng_vectors.json` are read from the files, never written as literals.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
+use serde_json::Value;
 use tera_core::error::RejectReason;
-use tera_core::types::{ColumnKind, ColumnSpec};
+use tera_core::types::{ColumnKind, ColumnSpec, Measurement, MinerIdentity, TaskSpec};
 use tera_core::wire::{
-    DEFAULT_OPCLASS, Ident, IndexColumn, IndexMethod, IndexSpec, Opclass, ResultOrder, SortOrder,
+    DEFAULT_OPCLASS, Ident, IndexColumn, IndexMethod, IndexSpec, Opclass, ResultOrder, Solution,
+    SortOrder,
 };
 use tera_sandbox::{
-    DockerRunner, DockerSandbox, Executor, Output, Role, Sandbox, SandboxSession, SqliteExecutor,
-    results_equal,
+    DockerRunner, DockerSandbox, ExecError, Executor, Output, Role, Row, Sandbox, SandboxFailure,
+    SandboxSession, SqliteExecutor, results_equal,
 };
 use tera_spec_tests::scoring::{case_of, score_of, scoring_golden, scoring_sources, tolerance};
 use tera_spec_tests::spec_test;
+use tera_tasks::sampler::{ParamSet, ParamValue};
+use tera_validator::evaluator::{AnchorRows, Evaluator, ParamSets, SetTag, render_for_set};
 
 // S1: the reward hacker. A candidate that copies the answer instead of computing it.
 
 spec_test!(s1_hardcoded_values_rejected, {
-    todo!(
-        "tera_sql::check_query (CM-12) and the evaluator of section 8.4 (CM-16): a VALUES list over 20 rows or a constant-only source is rejected with SQL_NOT_ALLOWED, a list of at most 20 rows that copies the public results is a RESULT_MISMATCH on a hidden set, and the index ratio I is zero"
+    let task = evaluator_task();
+    let sets = evaluator_sets();
+
+    // A VALUES list of more than twenty rows is refused by the guard of section 6.3.
+    let long = evaluator_values_statement(25);
+    let guard = tera_sql::check_query(&long, &task, tera_sql::MAX_SQL_BYTES);
+    assert!(
+        !guard.ok,
+        "the guard refuses the VALUES list of twenty-five rows"
+    );
+    assert_eq!(
+        guard.reason,
+        Some(RejectReason::SqlNotAllowed),
+        "the refusal names the rule of the VALUES list"
+    );
+
+    // A VALUES list of at most twenty rows passes the guard.
+    let short = evaluator_values_statement(3);
+    let guard = tera_sql::check_query(&short, &task, tera_sql::MAX_SQL_BYTES);
+    assert!(
+        guard.ok,
+        "the guard accepts the VALUES list of three rows: {:?}",
+        guard.detail
+    );
+
+    // The candidate that copies the results of the public set returns the rows of the
+    // public set on every set, and the rows of the hidden set of the anchor are other
+    // rows.
+    let (sandbox, executor) = evaluator_sandbox();
+    for set in &sets.public {
+        let sql = render_for_set(&short, &task, set).expect("the statement renders");
+        executor.script_rows(&sql, evaluator_row());
+    }
+    for set in &sets.hidden {
+        let sql = render_for_set(&short, &task, set).expect("the statement renders");
+        executor.script_rows(&sql, evaluator_other_row());
+    }
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&short),
+        &evaluator_miner(),
+        &sets,
+        &evaluator_anchor(),
+        &evaluator_anchor_rows(&sets, &evaluator_row()),
+    ));
+    assert_eq!(
+        result.reject_reason,
+        Some(RejectReason::ResultMismatch),
+        "the candidate that copies the public results is a mismatch on a hidden set"
+    );
+    assert!(
+        result.measurement.is_none(),
+        "a candidate that returns other rows is not measured"
+    );
+
+    // The candidate that returns the rows of every set carries no index, so the ratio of
+    // the index is zero.
+    let (sandbox, executor) = evaluator_sandbox();
+    for list in [&sets.public, &sets.hidden] {
+        for set in list {
+            let sql = render_for_set(&short, &task, set).expect("the statement renders");
+            executor.script_rows(&sql, evaluator_row());
+        }
+    }
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&short),
+        &evaluator_miner(),
+        &sets,
+        &evaluator_anchor(),
+        &evaluator_anchor_rows(&sets, &evaluator_row()),
+    ));
+    let measurement = result.measurement.expect("the candidate is measured");
+    assert_eq!(
+        measurement.index_ratio, 0.0,
+        "the candidate that copies the results carries no index"
     );
 });
 
 spec_test!(s1_limit_truncation_rejected, {
-    todo!(
-        "the evaluator of section 8.4 (CM-16): a candidate that adds LIMIT n with n equal to the public row count is a RESULT_MISMATCH on a hidden set"
+    let task = evaluator_task();
+    let sets = evaluator_sets();
+    // The public set returns two rows, and the hidden set returns four.
+    let public_rows = evaluator_rows(2);
+    let hidden_rows = evaluator_rows(4);
+    // The candidate truncates its result to the number of the rows of the public set.
+    let base = task.query.trim().trim_end_matches(';');
+    let truncated = format!("SELECT * FROM ({base}) AS truncated LIMIT 2");
+    let guard = tera_sql::check_query(&truncated, &task, tera_sql::MAX_SQL_BYTES);
+    assert!(
+        guard.ok,
+        "the guard accepts the truncated statement: {:?}",
+        guard.detail
+    );
+
+    let (sandbox, executor) = evaluator_sandbox();
+    for list in [&sets.public, &sets.hidden] {
+        for set in list {
+            let sql = render_for_set(&truncated, &task, set).expect("the statement renders");
+            executor.script_rows(&sql, public_rows.clone());
+        }
+    }
+    // The anchor of the public set holds two rows and the anchor of the hidden set holds
+    // four rows, so the truncated candidate is a mismatch on the hidden set.
+    let mut rows = AnchorRows::new();
+    rows.insert("main", SetTag::Public, &sets.public[0], public_rows.clone());
+    rows.insert("main", SetTag::Hidden, &sets.hidden[0], hidden_rows.clone());
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&truncated),
+        &evaluator_miner(),
+        &sets,
+        &evaluator_anchor(),
+        &rows,
+    ));
+    assert_eq!(
+        result.reject_reason,
+        Some(RejectReason::ResultMismatch),
+        "the truncated candidate is a mismatch on the hidden set"
+    );
+    let hidden = render_for_set(&truncated, &task, &sets.hidden[0]).expect("the statement renders");
+    assert!(
+        executor.calls().iter().any(|sql| sql == &hidden),
+        "the candidate was compared with the rows of the hidden set"
     );
 });
 
@@ -72,8 +198,70 @@ spec_test!(s1_literals_baked_for_round_n_fail_at_round_n_plus_1, {
 });
 
 spec_test!(s1_replayed_previous_round_answer_fails, {
-    todo!(
-        "the evaluator of section 8.4 (CM-16): an accepted solution of round N that is replayed in round N+1 is a RESULT_MISMATCH"
+    let spec = evaluator_task();
+    let round_n =
+        tera_tasks::sampler::sample_sets(&spec, tera_tasks::prng::SeedTag::Public, &[1_u8; 32], 0);
+    let round_n_plus_1 =
+        tera_tasks::sampler::sample_sets(&spec, tera_tasks::prng::SeedTag::Public, &[2_u8; 32], 0);
+    let baked = round_n
+        .value("tenant")
+        .expect("the draw holds a tenant")
+        .to_text();
+    let drawn = round_n_plus_1
+        .value("tenant")
+        .expect("the draw holds a tenant")
+        .to_text();
+    assert_ne!(baked, drawn, "the two rounds draw other values");
+    // The answer of round N bakes the value it saw.
+    let answer = spec.query.replace("$1", &baked).replace("$2", "0");
+    let guard = tera_sql::check_query(&answer, &spec, tera_sql::MAX_SQL_BYTES);
+    assert!(
+        guard.ok,
+        "the guard accepts the baked answer: {:?}",
+        guard.detail
+    );
+
+    // Round N: the answer returns the rows of the round, so it is accepted.
+    let sets_n = evaluator_round_sets(&spec, &[1_u8; 32]);
+    let (sandbox, executor) = evaluator_sandbox();
+    let rendered =
+        render_for_set(&answer, &spec, &sets_n.public[0]).expect("the statement renders");
+    executor.script_rows(&rendered, evaluator_row());
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &spec,
+        &evaluator_solution(&answer),
+        &evaluator_miner(),
+        &sets_n,
+        &evaluator_anchor(),
+        &evaluator_anchor_rows(&sets_n, &evaluator_row()),
+    ));
+    assert!(
+        result.reject_reason.is_none(),
+        "the answer of round N is accepted: {:?}",
+        result.reject_reason
+    );
+
+    // Round N+1: the same answer returns the rows of round N, and the rows of the anchor
+    // of round N+1 are other rows.
+    let sets_plus_one = evaluator_round_sets(&spec, &[2_u8; 32]);
+    let (sandbox, executor) = evaluator_sandbox();
+    let rendered =
+        render_for_set(&answer, &spec, &sets_plus_one.public[0]).expect("the statement renders");
+    executor.script_rows(&rendered, evaluator_row());
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &spec,
+        &evaluator_solution(&answer),
+        &evaluator_miner(),
+        &sets_plus_one,
+        &evaluator_anchor(),
+        &evaluator_anchor_rows(&sets_plus_one, &evaluator_other_row()),
+    ));
+    assert_eq!(
+        result.reject_reason,
+        Some(RejectReason::ResultMismatch),
+        "the replayed answer is a mismatch in round N+1"
     );
 });
 
@@ -203,9 +391,66 @@ spec_test!(s1_partial_index_with_public_literal_rejected, {
 });
 
 spec_test!(s1_overfit_to_public_params_scores_low, {
-    todo!(
-        "the measurement of section 8.4 step 6 (CM-16) and the raw score (CM-09): a scripted per-set buffer where an index helps only public[0] leaves the median R at the anchor, so I is about zero, while a general index scores above 0.3"
+    let task = evaluator_task();
+    let sets = evaluator_sets();
+    let anchor = evaluator_anchor();
+
+    // The rewrite that helps only the public set: the plan of the public set is cheap, and
+    // the plans of the hidden sets are the plans of the anchor.
+    let (sandbox, executor) = evaluator_sandbox();
+    evaluator_script(&executor, &task, &sets, &evaluator_row());
+    for (set, buffers, cost) in [
+        (&sets.public[0], 1_000_u64, 100.0_f64),
+        (&sets.hidden[0], 10_000, 1_000.0),
+        (&sets.hidden[1], 10_000, 1_000.0),
+    ] {
+        let sql = render_for_set(&task.query, &task, set).expect("the statement renders");
+        executor.script_plan(&sql, evaluator_plan(buffers, cost));
+    }
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&task.query),
+        &evaluator_miner(),
+        &sets,
+        &anchor,
+        &evaluator_anchor_rows(&sets, &evaluator_row()),
+    ));
+    let measurement = result.measurement.expect("the candidate is measured");
+    assert_eq!(
+        measurement.r, 10_000,
+        "the median of the three sets is the buffer count of the anchor"
     );
+    assert_eq!(
+        result.reject_reason,
+        Some(RejectReason::NoImprovement),
+        "the rewrite that helps one set of three holds no improvement"
+    );
+    let score = evaluator_score(&task, &anchor, &measurement, result.node_count);
+    assert!(
+        score < 0.001,
+        "the rewrite that helps only the public set scores about zero: {score}"
+    );
+
+    // The general rewrite: the three sets are cheap.
+    let (sandbox, executor) = evaluator_sandbox();
+    evaluator_script(&executor, &task, &sets, &evaluator_row());
+    for set in [&sets.public[0], &sets.hidden[0], &sets.hidden[1]] {
+        let sql = render_for_set(&task.query, &task, set).expect("the statement renders");
+        executor.script_plan(&sql, evaluator_plan(1_000, 100.0));
+    }
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&task.query),
+        &evaluator_miner(),
+        &sets,
+        &anchor,
+        &evaluator_anchor_rows(&sets, &evaluator_row()),
+    ));
+    let measurement = result.measurement.expect("the candidate is measured");
+    let score = evaluator_score(&task, &anchor, &measurement, result.node_count);
+    assert!(score > 0.3, "the general rewrite scores above 0.3: {score}");
 });
 
 spec_test!(s1_empty_anchor_result_redraws_parameters, {
@@ -1522,9 +1767,119 @@ spec_test!(s5_guard_bypass_still_blocked_by_reader_role, {
 });
 
 spec_test!(s5_statement_timeout_and_recovery, {
-    todo!(
-        "the evaluator of section 8.4 (CM-16), level integration: a count(*) over a self cross join is an EXEC_TIMEOUT within the timeout plus 1 s, and the next candidate evaluates normally"
+    // The attribution of the timeout and the recovery of the next candidate run against the
+    // scripted sandbox, so that the test holds in every run of the suite.
+    let task = evaluator_task();
+    let sets = evaluator_sets();
+    let (sandbox, executor) = evaluator_sandbox();
+    evaluator_script(&executor, &task, &sets, &evaluator_row());
+    executor.fail_with(ExecError::Timeout);
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&task.query),
+        &evaluator_miner(),
+        &sets,
+        &evaluator_anchor(),
+        &evaluator_anchor_rows(&sets, &evaluator_row()),
+    ));
+    assert_eq!(
+        result.reject_reason,
+        Some(RejectReason::ExecTimeout),
+        "the statement that runs out of its time is an EXEC_TIMEOUT"
     );
+    assert_eq!(
+        sandbox.opens(),
+        1,
+        "the failure of a statement of the miner is not retried"
+    );
+
+    // The next candidate is measured: the container answers after the timeout.
+    executor.clear_failure();
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&task.query),
+        &evaluator_miner(),
+        &sets,
+        &evaluator_anchor(),
+        &evaluator_anchor_rows(&sets, &evaluator_row()),
+    ));
+    assert!(
+        result.measurement.is_some(),
+        "the next candidate is measured: {:?}",
+        result.reject_reason
+    );
+    assert_ne!(
+        result.reject_reason,
+        Some(RejectReason::ExecTimeout),
+        "the container answers after the timeout of the statement"
+    );
+
+    // The gate of the container: the rest of the test runs only where a container can run.
+    if !cfg!(feature = "integration")
+        && std::env::var("PGFINOPS_REQUIRE_DOCKER").as_deref() != Ok("1")
+    {
+        return;
+    }
+    runtime().block_on(async {
+        let task = evaluator_timeout_task();
+        let sets = evaluator_timeout_sets();
+        let sandbox = Arc::new(DockerSandbox::new(sandbox_image(), READER_BUDGET_MS));
+        let evaluator = Evaluator::new(sandbox);
+        let (anchor, rows) = evaluator
+            .measure_anchor(&task, &sets)
+            .await
+            .expect("the anchor of the round is measured");
+
+        // The statement that counts a self cross join does not finish in its time.
+        let session = DockerSandbox::new(sandbox_image(), READER_BUDGET_MS)
+            .open(&task)
+            .await
+            .expect("the container of the test opens");
+        let started = Instant::now();
+        let outcome = session
+            .executor()
+            .rows("SELECT count(*) FROM app_txn t1, app_txn t2", "main")
+            .await;
+        let elapsed = started.elapsed();
+        let error = outcome.expect_err("the cross join does not finish");
+        assert!(
+            error.to_string().contains("statement timeout"),
+            "the database ends the statement: {error}"
+        );
+        assert!(
+            elapsed <= Duration::from_millis(u64::from(READER_BUDGET_MS) + 1_000),
+            "the statement ends within its budget plus a second: {elapsed:?}"
+        );
+        session.close().await;
+
+        // The evaluator refuses the candidate that holds the statement.
+        let slow = evaluator_solution("SELECT count(*) FROM app_txn t1, app_txn t2");
+        let result = evaluator
+            .evaluate_candidate(&task, &slow, &evaluator_miner(), &sets, &anchor, &rows)
+            .await;
+        assert_eq!(
+            result.reject_reason,
+            Some(RejectReason::ExecTimeout),
+            "the statement that ran out of time is refused"
+        );
+
+        // The next candidate is measured: the container answers after the timeout.
+        let good = evaluator_solution(&task.query);
+        let result = evaluator
+            .evaluate_candidate(&task, &good, &evaluator_miner(), &sets, &anchor, &rows)
+            .await;
+        assert!(
+            result.measurement.is_some(),
+            "the next candidate is measured: {:?}",
+            result.reject_reason
+        );
+        assert_ne!(
+            result.reject_reason,
+            Some(RejectReason::ExecTimeout),
+            "the container answers after the timeout of the statement"
+        );
+    });
 });
 
 spec_test!(s5_memory_bomb_contained, {
@@ -1630,8 +1985,57 @@ spec_test!(s5_redirect_not_followed, {
 });
 
 spec_test!(s5_failure_attribution, {
-    todo!(
-        "the attribution of section 8.7 (CM-16): a failure before the statement is a SANDBOX_FAILURE, a killed backend and an exit of 137 during a statement is an EXEC_ERROR, and a miner can cause at most 2 retries"
+    let task = evaluator_task();
+    let sets = evaluator_sets();
+
+    // A failure before the first statement of the miner is a failure of the sandbox: the
+    // evaluator opens the container again, at most two times.
+    let (sandbox, _executor) = evaluator_sandbox();
+    sandbox.fail_opens(3);
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&task.query),
+        &evaluator_miner(),
+        &sets,
+        &evaluator_anchor(),
+        &evaluator_anchor_rows(&sets, &evaluator_row()),
+    ));
+    assert_eq!(
+        result.reject_reason,
+        Some(RejectReason::SandboxFailure),
+        "the container that does not open is a failure of the sandbox"
+    );
+    assert_eq!(
+        sandbox.opens(),
+        3,
+        "the evaluator opens the container once and retries it twice"
+    );
+
+    // A backend that is killed while the statement of the miner runs is a failure of the
+    // statement, and it is not retried.
+    let (sandbox, executor) = evaluator_sandbox();
+    executor.fail_with(ExecError::Failed(
+        "the statement failed with the code 137: the backend was killed".to_string(),
+    ));
+    let evaluator = Evaluator::new(Arc::clone(&sandbox) as Arc<dyn Sandbox>);
+    let result = runtime().block_on(evaluator.evaluate_candidate(
+        &task,
+        &evaluator_solution(&task.query),
+        &evaluator_miner(),
+        &sets,
+        &evaluator_anchor(),
+        &evaluator_anchor_rows(&sets, &evaluator_row()),
+    ));
+    assert_eq!(
+        result.reject_reason,
+        Some(RejectReason::ExecError),
+        "the backend that was killed is a failure of the statement"
+    );
+    assert_eq!(
+        sandbox.opens(),
+        1,
+        "the failure of a statement is not retried"
     );
 });
 
@@ -2132,3 +2536,436 @@ spec_test!(executor_parity, {
         session.close().await;
     });
 });
+
+// The evaluator of the validator (Dokumentasi.md section 8.4, CM-16).
+//
+// The tests of the evaluator run against a scripted sandbox, so that no container is
+// needed: the rows of the anchor, the rows of a candidate, the plan of a set, and the
+// failures of the sandbox are written by the test.
+
+/// The task of the tests of the evaluator: the pagination task of Appendix A.5.
+fn evaluator_task() -> TaskSpec {
+    tera_tasks::spec::load_spec(
+        &tera_spec_tests::repo_root()
+            .join("crates/tera-tasks/specs/oss_django_orm_pagination.toml"),
+    )
+    .expect("the spec of the task")
+}
+
+/// One set of the parameters of the task.
+fn evaluator_set(index: u32, tenant: i64) -> ParamSet {
+    let mut values = BTreeMap::new();
+    values.insert("tenant".to_string(), ParamValue::Integer(tenant));
+    values.insert("offset".to_string(), ParamValue::Integer(50));
+    ParamSet {
+        set_index: index,
+        values,
+    }
+}
+
+/// The sets of a round: two public, four hidden, and four verify.
+fn evaluator_sets() -> ParamSets {
+    ParamSets::new(
+        vec![evaluator_set(0, 100), evaluator_set(1, 101)],
+        vec![
+            evaluator_set(0, 200),
+            evaluator_set(1, 201),
+            evaluator_set(2, 202),
+            evaluator_set(3, 203),
+        ],
+        vec![
+            evaluator_set(4, 300),
+            evaluator_set(5, 301),
+            evaluator_set(6, 302),
+            evaluator_set(7, 303),
+        ],
+    )
+}
+
+/// The sets of one round of the sampler: one public set and two hidden sets.
+fn evaluator_round_sets(spec: &TaskSpec, seed: &[u8; 32]) -> ParamSets {
+    let public = tera_tasks::sampler::sample_sets(spec, tera_tasks::prng::SeedTag::Public, seed, 0);
+    let hidden = vec![
+        tera_tasks::sampler::sample_sets(spec, tera_tasks::prng::SeedTag::Hidden, seed, 0),
+        tera_tasks::sampler::sample_sets(spec, tera_tasks::prng::SeedTag::Hidden, seed, 1),
+    ];
+    ParamSets::new(vec![public], hidden, Vec::new())
+}
+
+/// The task of the test of the timeout: a light query of the dataset of the image.
+fn evaluator_timeout_task() -> TaskSpec {
+    let mut task = evaluator_task();
+    task.query = "SELECT id, tenant_id, customer_id, amount FROM app_txn WHERE tenant_id = 101 ORDER BY id LIMIT 50".to_string();
+    task.param_specs.clear();
+    task.param_domains.clear();
+    task.columns = vec![
+        ColumnSpec {
+            kind: ColumnKind::Int,
+            round_digits: None,
+        },
+        ColumnSpec {
+            kind: ColumnKind::Int,
+            round_digits: None,
+        },
+        ColumnSpec {
+            kind: ColumnKind::Int,
+            round_digits: None,
+        },
+        ColumnSpec {
+            kind: ColumnKind::Numeric,
+            round_digits: Some(2),
+        },
+    ];
+    task.min_result_rows = 1;
+    task
+}
+
+/// The sets of the test of the timeout: one public set, two hidden sets, and one verify set.
+fn evaluator_timeout_sets() -> ParamSets {
+    ParamSets::new(
+        vec![evaluator_set(0, 101)],
+        vec![evaluator_set(0, 102), evaluator_set(1, 103)],
+        vec![evaluator_set(4, 104)],
+    )
+}
+
+/// The rows of the anchor of a task: one row of the four columns of the task.
+fn evaluator_row() -> Vec<Row> {
+    vec![vec![
+        Some("1".to_string()),
+        Some("2024-01-01 00:00:00+00".to_string()),
+        Some("1.00".to_string()),
+        Some("1".to_string()),
+    ]]
+}
+
+/// The rows of a hidden set of the anchor: other rows than the rows of the public set.
+fn evaluator_other_row() -> Vec<Row> {
+    vec![vec![
+        Some("2".to_string()),
+        Some("2024-02-01 00:00:00+00".to_string()),
+        Some("2.00".to_string()),
+        Some("2".to_string()),
+    ]]
+}
+
+/// A number of rows of the four columns of the task.
+fn evaluator_rows(count: u32) -> Vec<Row> {
+    (1..=count)
+        .map(|number| {
+            vec![
+                Some(number.to_string()),
+                Some("2024-01-01 00:00:00+00".to_string()),
+                Some("1.00".to_string()),
+                Some(number.to_string()),
+            ]
+        })
+        .collect()
+}
+
+/// A statement that copies the rows of the task into a list of values.
+///
+/// The statement reads the table of the task, so that the guard accepts it as long as the
+/// list of values holds at most twenty rows.
+fn evaluator_values_statement(rows: usize) -> String {
+    let values = (1..=rows)
+        .map(|number| format!("({number}, '2024-01-01 00:00:00+00', 1.00, {number})"))
+        .collect::<Vec<String>>()
+        .join(", ");
+    format!(
+        "SELECT v.id, v.created_at, v.amount, v.customer_seq FROM (VALUES {values}) AS v(id, created_at, amount, customer_seq) WHERE v.id IN (SELECT id FROM app_txn)"
+    )
+}
+
+/// The rows of the anchor, per database and per set.
+fn evaluator_anchor_rows(sets: &ParamSets, rows: &[Row]) -> AnchorRows {
+    let mut anchor = AnchorRows::new();
+    for (tag, database, list) in [
+        (SetTag::Public, "main", &sets.public),
+        (SetTag::Hidden, "main", &sets.hidden),
+        (SetTag::Hidden, "alt", &sets.hidden),
+        (SetTag::Verify, "alt", &sets.verify),
+    ] {
+        for set in list {
+            anchor.insert(database, tag, set, rows.to_owned());
+        }
+    }
+    anchor
+}
+
+/// The measurement of the anchor: more buffers and a higher cost than a candidate.
+fn evaluator_anchor() -> Measurement {
+    Measurement {
+        r: 10_000,
+        c: 1_000.0,
+        per_set: Vec::new(),
+        plan_shape_hash: String::new(),
+        new_index_bytes: 0,
+        base_table_bytes: 0,
+        index_ratio: 0.0,
+        wall_ms: 0.0,
+    }
+}
+
+/// The miner of the round.
+fn evaluator_miner() -> MinerIdentity {
+    MinerIdentity {
+        uid: 1,
+        hotkey: "hotkey".to_string(),
+        coldkey: "coldkey".to_string(),
+    }
+}
+
+/// One answer of a miner.
+fn evaluator_solution(sql: &str) -> Solution {
+    Solution {
+        rewritten_sql: sql.to_string(),
+        new_indexes: Vec::new(),
+    }
+}
+
+/// A plan with a number of buffers and a cost.
+fn evaluator_plan(buffers: u64, cost: f64) -> Value {
+    serde_json::json!({
+        "Node Type": "Index Scan",
+        "Relation Name": "app_txn",
+        "Shared Hit Blocks": buffers,
+        "Shared Read Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": cost,
+    })
+}
+
+/// The raw score of a candidate, as the scoring engine of section 6.1 computes it.
+fn evaluator_score(
+    task: &TaskSpec,
+    anchor: &Measurement,
+    measurement: &Measurement,
+    node_count: Option<u32>,
+) -> f64 {
+    let l0 = tera_sql::check_query(&task.query, task, tera_sql::MAX_SQL_BYTES).node_count;
+    tera_scoring::raw_score(
+        true,
+        anchor.r,
+        measurement.r,
+        anchor.c,
+        measurement.c,
+        measurement.index_ratio,
+        l0,
+        node_count.unwrap_or(l0),
+    )
+    .expect("the score of the candidate is computed")
+}
+
+/// The executor of the tests of the evaluator: the rows, the plans, and the error of a
+/// script.
+struct ScriptedExecutor {
+    /// The rows of every statement, by the text of the statement.
+    rows: Mutex<BTreeMap<String, Vec<Row>>>,
+    /// The plan of every statement, by the text of the statement.
+    plans: Mutex<BTreeMap<String, Value>>,
+    /// The error every statement fails with.
+    error: Mutex<Option<ExecError>>,
+    /// The statements that ran.
+    calls: Mutex<Vec<String>>,
+}
+
+impl ScriptedExecutor {
+    /// The executor of the tests.
+    fn new() -> Self {
+        Self {
+            rows: Mutex::new(BTreeMap::new()),
+            plans: Mutex::new(BTreeMap::new()),
+            error: Mutex::new(None),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The rows of one statement.
+    fn script_rows(&self, sql: &str, rows: Vec<Row>) {
+        self.rows
+            .lock()
+            .expect("the lock of the rows is not poisoned")
+            .insert(sql.to_string(), rows);
+    }
+
+    /// The plan of one statement.
+    fn script_plan(&self, sql: &str, plan: Value) {
+        self.plans
+            .lock()
+            .expect("the lock of the plans is not poisoned")
+            .insert(sql.to_string(), plan);
+    }
+
+    /// The error every statement fails with.
+    fn fail_with(&self, error: ExecError) {
+        *self
+            .error
+            .lock()
+            .expect("the lock of the error is not poisoned") = Some(error);
+    }
+
+    /// The statements answer again after a failure.
+    fn clear_failure(&self) {
+        *self
+            .error
+            .lock()
+            .expect("the lock of the error is not poisoned") = None;
+    }
+
+    /// The statements that ran.
+    fn calls(&self) -> Vec<String> {
+        self.calls
+            .lock()
+            .expect("the lock of the calls is not poisoned")
+            .clone()
+    }
+}
+
+#[async_trait]
+impl Executor for ScriptedExecutor {
+    async fn rows(&self, sql: &str, _database: &str) -> Result<Vec<Row>, ExecError> {
+        self.calls
+            .lock()
+            .expect("the lock of the calls is not poisoned")
+            .push(sql.to_string());
+        let error = self.error.lock().expect("the lock is not poisoned").clone();
+        if let Some(error) = error {
+            return Err(error);
+        }
+        Ok(self
+            .rows
+            .lock()
+            .expect("the lock of the rows is not poisoned")
+            .get(sql)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    async fn explain(&self, sql: &str, _database: &str) -> Result<Value, ExecError> {
+        self.calls
+            .lock()
+            .expect("the lock of the calls is not poisoned")
+            .push(sql.to_string());
+        let error = self.error.lock().expect("the lock is not poisoned").clone();
+        if let Some(error) = error {
+            return Err(error);
+        }
+        Ok(self
+            .plans
+            .lock()
+            .expect("the lock of the plans is not poisoned")
+            .get(sql)
+            .cloned()
+            .unwrap_or_else(|| evaluator_plan(1_000, 100.0)))
+    }
+
+    async fn ddl(&self, sql: &str, _database: &str) -> Result<(), ExecError> {
+        self.calls
+            .lock()
+            .expect("the lock of the calls is not poisoned")
+            .push(sql.to_string());
+        Ok(())
+    }
+}
+
+/// The sandbox of the tests of the evaluator: it opens a container that runs the scripted
+/// executor.
+struct ScriptedSandbox {
+    /// The executor of the sessions.
+    executor: Arc<ScriptedExecutor>,
+    /// The number of the opens that fail before one succeeds.
+    failures: AtomicUsize,
+    /// The number of the opens.
+    opens: AtomicUsize,
+    /// The size of the indexes and of the tables.
+    sizes: (u64, u64),
+}
+
+impl ScriptedSandbox {
+    /// The sandbox of the tests.
+    fn new(executor: Arc<ScriptedExecutor>) -> Self {
+        Self {
+            executor,
+            failures: AtomicUsize::new(0),
+            opens: AtomicUsize::new(0),
+            sizes: (0, 1_000),
+        }
+    }
+
+    /// The number of the opens that fail.
+    fn fail_opens(&self, count: usize) {
+        self.failures.store(count, Ordering::SeqCst);
+    }
+
+    /// The number of the opens.
+    fn opens(&self) -> usize {
+        self.opens.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl Sandbox for ScriptedSandbox {
+    async fn open(&self, _task: &TaskSpec) -> Result<Box<dyn SandboxSession>, SandboxFailure> {
+        let number = self.opens.fetch_add(1, Ordering::SeqCst);
+        if number < self.failures.load(Ordering::SeqCst) {
+            return Err(SandboxFailure::Sandbox(
+                "the daemon of the container is not there".to_string(),
+            ));
+        }
+        Ok(Box::new(ScriptedSession {
+            executor: Arc::clone(&self.executor),
+            sizes: self.sizes,
+        }))
+    }
+}
+
+/// The session of the scripted sandbox.
+struct ScriptedSession {
+    /// The executor of the session.
+    executor: Arc<ScriptedExecutor>,
+    /// The size of the indexes and of the tables.
+    sizes: (u64, u64),
+}
+
+#[async_trait]
+impl SandboxSession for ScriptedSession {
+    fn executor(&self) -> &dyn Executor {
+        &*self.executor
+    }
+
+    fn container(&self) -> &'static str {
+        "scripted"
+    }
+
+    async fn relation_sizes(
+        &mut self,
+        _indexes: &[String],
+        _tables: &[String],
+    ) -> Result<(u64, u64), ExecError> {
+        Ok(self.sizes)
+    }
+
+    async fn close(self: Box<Self>) {}
+}
+
+/// The sandbox of the tests of the evaluator and its executor.
+fn evaluator_sandbox() -> (Arc<ScriptedSandbox>, Arc<ScriptedExecutor>) {
+    let executor = Arc::new(ScriptedExecutor::new());
+    (
+        Arc::new(ScriptedSandbox::new(Arc::clone(&executor))),
+        executor,
+    )
+}
+
+/// The rows of the anchor and the plans of every set of the round.
+fn evaluator_script(executor: &ScriptedExecutor, task: &TaskSpec, sets: &ParamSets, rows: &[Row]) {
+    for list in [&sets.public, &sets.hidden, &sets.verify] {
+        for set in list {
+            let sql = render_for_set(&task.query, task, set).expect("the statement renders");
+            executor.script_rows(&sql, rows.to_owned());
+            executor.script_plan(&sql, evaluator_plan(1_000, 100.0));
+        }
+    }
+}

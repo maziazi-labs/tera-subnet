@@ -1659,6 +1659,7 @@ dependencies = [
 name = "tera-spec-tests"
 version = "0.2.0"
 dependencies = [
+ "async-trait",
  "axum",
  "rusqlite",
  "serde_json",
@@ -1669,6 +1670,7 @@ dependencies = [
  "tera-sidecar-client",
  "tera-sql",
  "tera-tasks",
+ "tera-validator",
  "tokio",
  "toml",
  "tower",
@@ -1708,10 +1710,14 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tera-core",
  "tera-miner",
+ "tera-sandbox",
  "tera-scoring",
  "tera-sidecar-client",
+ "tera-sql",
+ "tera-tasks",
  "thiserror 2.0.21",
  "tokio",
  "uuid",
