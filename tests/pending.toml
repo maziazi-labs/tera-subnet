@@ -50,9 +50,3 @@
 "adversarial_sim::s6_empty_round_does_not_submit" = "T-21"
 
 # The index rules of the guard and the coverage of the corpus (CM-12).
-
-# The anonymizer (CM-17).
-"anonymizer::every_anonymizer_case_hides_the_source" = "T-17"
-"anonymizer::the_json_operator_keys_are_masked" = "T-17"
-"anonymizer::the_round_trip_keeps_the_canonical_hash" = "T-17"
-"anonymizer::the_anonymizer_is_deterministic_for_one_salt" = "T-17"

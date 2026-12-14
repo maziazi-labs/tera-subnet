@@ -33,7 +33,7 @@
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
       "f2c4f97b1e460de132a986e8748713d39ff8a4e2762223c11de5c2c267469d3b",
     "crates/tera-spec-tests/tests/anonymizer.rs":
-      "98cf49d3e7d1d75ef504f6dc6ce67e03217ff565fa4e70c33f6e06c8cf750b6e",
+      "ce43a4ec0ccdd2885ce655ac6db74ee4047aa10d0ff1546d4b916969c7b4fbfe",
     "crates/tera-spec-tests/tests/no_legacy.rs":
       "68765b8ef0a50631a14534eaf4c8825ef70a5d907a583a0571688eba48bc6fd9",
     "crates/tera-spec-tests/tests/scoring_formula.rs":
