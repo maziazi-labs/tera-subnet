@@ -47,10 +47,16 @@ fn usage() {
 }
 
 /// The type of a pull request title: the word before the scope.
+///
+/// A breaking change writes the type with a `!` (`feat!`), and it changes the scoring contract
+/// like every other change of a consensus path.
 fn pr_type(title: &str) -> String {
     let head = title.trim();
     let end = head.find(['(', ':']).unwrap_or(head.len());
-    head[..end].trim().to_ascii_lowercase()
+    head[..end]
+        .trim()
+        .trim_end_matches('!')
+        .to_ascii_lowercase()
 }
 
 /// The `SCORING_VERSION` of a `constants.rs` file.
@@ -190,17 +196,18 @@ fn contract_problems(
             "SCORING_VERSION went from {before} to {now}; a change of a consensus path raises it by one"
         )),
         (None, None) => problems.push("SCORING_VERSION is not readable".to_string()),
+        (Some(_), None) => problems.push("SCORING_VERSION is not readable in the code".to_string()),
         (None, Some(_)) => notes.push(
             "the base has no SCORING_VERSION, so the rule of one is not applied".to_string(),
         ),
         _ => {}
     }
-    if let (Some(golden), Some(now)) = (golden, now)
-        && golden != now
-    {
-        problems.push(format!(
+    match (golden, now) {
+        (None, _) => problems.push(format!("{GOLDEN} carries no scoring version")),
+        (Some(golden), Some(now)) if golden != now => problems.push(format!(
             "{GOLDEN} carries the scoring version {golden}, the code carries {now}"
-        ));
+        )),
+        _ => {}
     }
     if !docs_changed {
         problems.push(format!("{DOCS} was not updated"));
@@ -219,6 +226,8 @@ mod tests {
         assert_eq!(pr_type("perf(sql): the hash"), "perf");
         assert_eq!(pr_type("ci(ops): the pipeline"), "ci");
         assert_eq!(pr_type("docs: the pages"), "docs");
+        assert_eq!(pr_type("feat!(scoring): the raw score"), "feat");
+        assert_eq!(pr_type("fix!"), "fix");
     }
 
     #[test]
@@ -271,5 +280,15 @@ mod tests {
         let (problems, notes) = contract_problems(None, Some(3), Some(3), true);
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(notes.len(), 1, "{notes:?}");
+    }
+
+    #[test]
+    fn a_version_that_is_gone_is_a_problem() {
+        let (problems, _) = contract_problems(Some(2), None, Some(2), true);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("not readable in the code"));
+        let (problems, _) = contract_problems(Some(2), Some(3), None, true);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("carries no scoring version"));
     }
 }
