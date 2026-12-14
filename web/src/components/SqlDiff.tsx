@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usesConcurrently } from '../data/benchmarks';
 import { formatReduction } from '../data/format';
 
 export interface SqlDiffProps {
@@ -10,8 +11,10 @@ export interface SqlDiffProps {
   readonly anchorBuffers: number;
   /** Buffer I/O of the optimised plan. */
   readonly bestBuffers: number;
-  /** The index statement the optimiser proposes. */
-  readonly indexDdl: string;
+  /** The index statements the optimiser proposes. */
+  readonly indexStatements: readonly string[];
+  /** The evidence that the rewrite was tested for equivalence. */
+  readonly equivalence?: string;
   /** Label of the wasteful plan. */
   readonly anchorLabel: string;
   /** Label of the optimised plan. */
@@ -30,7 +33,8 @@ export default function SqlDiff({
   bestSql,
   anchorBuffers,
   bestBuffers,
-  indexDdl,
+  indexStatements,
+  equivalence,
   anchorLabel,
   bestLabel,
 }: SqlDiffProps) {
@@ -91,12 +95,23 @@ export default function SqlDiff({
         </div>
       </dl>
 
-      {indexDdl.length > 0 ? (
+      {equivalence ? <p className="mt-3 text-sm text-ink-muted">{equivalence}</p> : null}
+
+      {indexStatements.length > 0 ? (
         <div className="mt-4">
-          <h3 className="text-sm font-semibold">The statement the optimiser proposes</h3>
-          <pre className="mt-2 overflow-x-auto rounded-block border border-border bg-surface p-3 font-mono text-sm">
-            <code>{indexDdl}</code>
-          </pre>
+          <h3 className="text-sm font-semibold">The index DDL the optimiser recommends</h3>
+          {indexStatements.map((statement) => (
+            <div key={statement} className="mt-2">
+              <pre className="overflow-x-auto rounded-block border border-border bg-surface p-3 font-mono text-sm">
+                <code>{statement}</code>
+              </pre>
+              <p className="mt-2 text-sm text-ink-muted">
+                {usesConcurrently(statement)
+                  ? 'The statement builds the index with CREATE INDEX CONCURRENTLY, so the table stays writable while the index is built.'
+                  : 'The statement does not build the index concurrently. Add CREATE INDEX CONCURRENTLY before you run it on a table that takes writes.'}
+              </p>
+            </div>
+          ))}
         </div>
       ) : null}
     </section>
