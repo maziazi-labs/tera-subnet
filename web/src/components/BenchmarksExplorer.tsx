@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   armSummaries,
-  indexDdl,
+  indexStatements,
   plannerCostReduction,
   selectTask,
   usesConcurrently,
@@ -134,7 +134,7 @@ export interface SqlRewritePanelProps {
  * recommends, and the Buffer I/O and the planner cost of both plans.
  */
 export function SqlRewritePanel({ task }: SqlRewritePanelProps) {
-  const ddl = indexDdl(task);
+  const statements = indexStatements(task);
   const costReduction = plannerCostReduction(task.anchor.cost, task.best.cost);
 
   return (
@@ -169,27 +169,23 @@ export function SqlRewritePanel({ task }: SqlRewritePanelProps) {
 
       <div className="mt-6">
         <h3 className="font-semibold">The index DDL the run recommends</h3>
-        {ddl.length === 0 ? (
+        {statements.length === 0 ? (
           <p className="mt-2 rounded-block border border-border bg-surface-secondary p-4">
             The measured run has written no index statement for this task yet.
           </p>
         ) : (
-          <>
-            <pre className="mt-2 overflow-x-auto rounded-block border border-border bg-surface-secondary p-3 font-mono text-sm">
-              <code>{ddl}</code>
-            </pre>
-            {usesConcurrently(ddl) ? (
+          statements.map((statement) => (
+            <div key={statement} className="mt-2">
+              <pre className="overflow-x-auto rounded-block border border-border bg-surface-secondary p-3 font-mono text-sm">
+                <code>{statement}</code>
+              </pre>
               <p className="mt-2 text-ink-muted">
-                The statement builds the index with CREATE INDEX CONCURRENTLY, so the table stays
-                writable while the index is built.
+                {usesConcurrently(statement)
+                  ? 'The statement builds the index with CREATE INDEX CONCURRENTLY, so the table stays writable while the index is built.'
+                  : 'The statement does not build the index concurrently. Add CREATE INDEX CONCURRENTLY before you run it on a table that takes writes.'}
               </p>
-            ) : (
-              <p className="mt-2 text-ink-muted">
-                The statement does not build the index concurrently. Add CREATE INDEX CONCURRENTLY
-                before you run it on a table that takes writes.
-              </p>
-            )}
-          </>
+            </div>
+          ))
         )}
       </div>
 

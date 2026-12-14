@@ -12,6 +12,7 @@ import {
   armSummaries,
   benchmarksView,
   indexDdl,
+  indexStatements,
   plannerCostReduction,
   selectTask,
   usesConcurrently,
@@ -178,6 +179,43 @@ describe('the index DDL of a task', () => {
   it('tells whether a statement builds the index without locking the table', () => {
     expect(usesConcurrently('create index concurrently a on t (b)')).toBe(true);
     expect(usesConcurrently('create index a on t (b)')).toBe(false);
+  });
+});
+
+describe('the index statements of a task', () => {
+  it('drops the trailing semicolon of a statement', () => {
+    const task = { best: { indexes: ['create index a on t (b);'] } } as never;
+    expect(indexStatements(task)).toEqual(['create index a on t (b)']);
+  });
+
+  it('drops an empty statement', () => {
+    const task = { best: { indexes: ['   ', 'create index a on t (b)'] } } as never;
+    expect(indexStatements(task)).toEqual(['create index a on t (b)']);
+  });
+
+  it('keeps every statement of the task', () => {
+    const task = {
+      best: { indexes: ['create index concurrently a on t (b)', 'create index concurrently c on t (d)'] },
+    } as never;
+    expect(indexStatements(task)).toHaveLength(2);
+  });
+});
+
+describe('an arm the contract does not hold', () => {
+  it('keeps its own name', () => {
+    const task = {
+      arms: [
+        {
+          arm: 'a_new_arm',
+          n: 1,
+          pct_equivalent: 1,
+          median_reduction: 1,
+          p90_reduction: 1,
+          cost_usd: 0,
+        },
+      ],
+    } as never;
+    expect(armSummaries(task)[0]?.label).toBe('a_new_arm');
   });
 });
 

@@ -105,7 +105,8 @@ export function selectTask(
 export function armSummaries(task: BenchmarkTask): ArmSummary[] {
   return task.arms.map((arm) => ({
     arm: arm.arm,
-    label: ARM_LABELS[arm.arm],
+    // A run that names an arm the contract does not hold still shows its own name.
+    label: ARM_LABELS[arm.arm] ?? arm.arm,
     n: arm.n,
     pctEquivalent: arm.pct_equivalent,
     medianReduction: arm.median_reduction,
@@ -114,9 +115,19 @@ export function armSummaries(task: BenchmarkTask): ArmSummary[] {
   }));
 }
 
-/** The index statements the run wrote for one task, one per line. */
+/**
+ * The index statements the run wrote for one task. Every statement is trimmed and loses its
+ * trailing semicolon, so the page never shows a statement twice separated by two semicolons.
+ */
+export function indexStatements(task: BenchmarkTask): string[] {
+  return task.best.indexes
+    .map((statement) => statement.trim().replace(/;\s*$/, ''))
+    .filter((statement) => statement.length > 0);
+}
+
+/** The index statements of one task as one text. */
 export function indexDdl(task: BenchmarkTask): string {
-  return task.best.indexes.join(';\n');
+  return indexStatements(task).join(';\n');
 }
 
 /**

@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import SqlDiff from '../components/SqlDiff.tsx';
 import FixtureBadge from '../components/FixtureBadge.astro';
 import { benchmarkResultsForPage } from '../data/load';
+import { indexStatements } from '../data/benchmarks';
 
 const state = benchmarkResultsForPage();
 const task = state.status === 'ok' ? state.data.tasks[0] : undefined;
@@ -59,7 +60,7 @@ const equivalence = best
         bestSql={best?.sql ?? '-- no plan yet'}
         anchorBuffers={anchor?.buffers ?? 0}
         bestBuffers={best?.buffers ?? 0}
-        indexDdl={(best?.indexes ?? []).join(';\n')}
+        indexStatements={task ? indexStatements(task) : []}
         equivalence={equivalence}
         anchorLabel="Wasteful plan"
         bestLabel="Rewritten plan"

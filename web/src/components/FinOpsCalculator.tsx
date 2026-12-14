@@ -77,9 +77,12 @@ export interface FinOpsCalculatorProps {
   readonly task: BenchmarkTask;
 }
 
-function numberOrPrevious(value: string, previous: number): number {
+function numberOrPrevious(value: string, previous: number, max = Number.POSITIVE_INFINITY): number {
   const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : previous;
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return previous;
+  }
+  return Math.min(parsed, max);
 }
 
 /**
@@ -140,7 +143,7 @@ export default function FinOpsCalculator({ task }: FinOpsCalculatorProps) {
             onChange={(event) =>
               setInputs({
                 ...inputs,
-                cacheMissRatio: numberOrPrevious(event.target.value, inputs.cacheMissRatio),
+                cacheMissRatio: numberOrPrevious(event.target.value, inputs.cacheMissRatio, 1),
               })
             }
             className="mt-1 min-h-11 w-full rounded-control border border-border bg-surface px-3 py-2 font-mono"
