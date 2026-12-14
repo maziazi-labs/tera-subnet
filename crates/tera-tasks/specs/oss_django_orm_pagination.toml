@@ -1,0 +1,35 @@
+# The Django-style multi-tenant pagination task (Dokumentasi.md Appendix A.5).
+#
+# The schema is the one of Appendix A.5; the generator holds 1.5 million rows.
+#
+# The tenants of the first parameter are the tenants of the lock file, which the measurement of
+# the anchor writes when a tenant holds at least 20,050 rows.
+
+task_id = "oss_django_orm_pagination"
+tier = "index_tuning"
+dataset_id = "django_orm_v1"
+
+ddl = [
+  "CREATE TABLE app_txn (id bigserial PRIMARY KEY, tenant_id int NOT NULL, customer_id int NOT NULL, created_at timestamptz NOT NULL, amount numeric(12,2) NOT NULL);",
+  "CREATE INDEX app_txn_tenant_id_idx ON app_txn (tenant_id);",
+  "CREATE INDEX app_txn_customer_id_idx ON app_txn (customer_id);",
+]
+
+query = """
+SELECT t.id, t.created_at, t.amount,
+       (SELECT count(*) FROM app_txn t2 WHERE t2.tenant_id = t.tenant_id AND t2.customer_id = t.customer_id AND t2.created_at <= t.created_at) AS customer_seq
+FROM app_txn t WHERE t.tenant_id = $1
+ORDER BY t.created_at DESC, t.id DESC OFFSET $2 LIMIT 50;
+"""
+
+param_specs = [{ name = "tenant", pg_type = "int4" }, { name = "offset", pg_type = "int8" }]
+
+param_domains = [
+  { name = "tenant", kind = "choice", spec = { values = [101, 205, 317, 422, 538, 649, 760, 871] } },
+  { name = "offset", kind = "int_range", spec = { min = 0, max = 20000, step = 50 } },
+]
+
+result_order = "ordered"
+columns = [{ kind = "int" }, { kind = "timestamp" }, { kind = "numeric" }, { kind = "int" }]
+min_result_rows = 50
+allowed_functions = ["count"]

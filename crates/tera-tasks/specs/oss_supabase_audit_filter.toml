@@ -1,0 +1,28 @@
+# The Supabase-style audit log filter task (Dokumentasi.md Appendix A.4).
+#
+# The schema is the one of Appendix A.4; the generator holds 1.5 million rows.
+
+task_id = "oss_supabase_audit_filter"
+tier = "index_tuning"
+dataset_id = "supabase_audit_v1"
+
+ddl = [
+  "CREATE TABLE audit_log_entries (id uuid PRIMARY KEY, instance_id uuid, payload jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), ip_address varchar(64) NOT NULL DEFAULT '');",
+]
+
+query = """
+SELECT (SELECT count(*) FROM audit_log_entries WHERE created_at::date >= $1 AND created_at::date < $2 AND payload->>'action' = 'login') AS logins,
+       (SELECT count(*) FROM audit_log_entries WHERE created_at::date >= $1 AND created_at::date < $2 AND payload->>'action' = 'logout') AS logouts,
+       (SELECT count(DISTINCT payload->>'actor_id') FROM audit_log_entries WHERE created_at::date >= $1 AND created_at::date < $2) AS actors;
+"""
+
+param_specs = [{ name = "from", pg_type = "date" }, { name = "to", pg_type = "date" }]
+
+param_domains = [
+  { name = "from+to", kind = "date_window", spec = { start_min = "2026-01-01", start_max = "2026-11-30", span_min = 7, span_max = 60 } },
+]
+
+result_order = "any"
+columns = [{ kind = "int" }, { kind = "int" }, { kind = "int" }]
+min_result_rows = 1
+allowed_functions = ["count"]
