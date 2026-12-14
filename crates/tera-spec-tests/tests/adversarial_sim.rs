@@ -13,10 +13,16 @@
 //! `tests/golden/prng_vectors.json` are read from the files, never written as literals.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::time::{Duration, Instant};
 
 use tera_core::error::RejectReason;
+use tera_core::types::{ColumnKind, ColumnSpec};
 use tera_core::wire::{
-    DEFAULT_OPCLASS, Ident, IndexColumn, IndexMethod, IndexSpec, Opclass, SortOrder,
+    DEFAULT_OPCLASS, Ident, IndexColumn, IndexMethod, IndexSpec, Opclass, ResultOrder, SortOrder,
+};
+use tera_sandbox::{
+    DockerRunner, DockerSandbox, Executor, Output, Role, Sandbox, SandboxSession, SqliteExecutor,
+    results_equal,
 };
 use tera_spec_tests::scoring::{case_of, score_of, scoring_golden, scoring_sources, tolerance};
 use tera_spec_tests::spec_test;
@@ -1188,6 +1194,106 @@ spec_test!(s4_gate_zero_entries_excluded_from_clusters, {
 // S5: the injection and the denial of service. The candidate attacks the database
 // or the miner client of the validator.
 
+// The sandbox of section 8.1 and section 8.2 (CM-15).
+//
+// The tests of the container need a Docker daemon and an image of PostgreSQL 16, so they run
+// only with the feature `integration` or with the variable `PGFINOPS_REQUIRE_DOCKER` set to 1.
+// The gate is a runtime check and not an attribute of the compiler, because a protected test
+// may not carry a `cfg` attribute.
+
+/// The image of the sandbox of the tests.
+fn sandbox_image() -> String {
+    std::env::var("PGFIN_SANDBOX_IMAGE").unwrap_or_else(|_| "tera-sandbox-test:local".to_string())
+}
+
+/// The budget of the reader in the tests of the corpus, in milliseconds.
+///
+/// The budget is short, because the tests of the corpus run every payload of the corpus.
+const READER_BUDGET_MS: u32 = 2_000;
+
+/// The budget of the reader in the tests of the resources, in milliseconds.
+///
+/// The budget is long, because a memory bomb has to reach the limit of the container before
+/// the timeout of the statement ends it.
+const LONG_READER_BUDGET_MS: u32 = 20_000;
+
+/// The budget of the builder, in milliseconds (section 8.2).
+const BUILDER_BUDGET_MS: u32 = 30_000;
+
+/// The schema of the fixture of the corpus, as the builder of the container builds it.
+const FIXTURE_DDL: [&str; 4] = [
+    "CREATE TABLE t (id int, a int, b int, c int, d int, e int, n text, p jsonb, created_at timestamptz)",
+    "CREATE TABLE u (id int, a int, b int)",
+    "CREATE SEQUENCE s",
+    "INSERT INTO t (id, a, b, c, d, e, n, p, created_at) VALUES (1, 10, 20, 30, 40, 50, 'alpha', '{\"k\": \"v\"}', timestamptz '2026-01-01 00:00:00+00'), (2, 11, 21, 31, 41, 51, 'beta', '{\"k\": \"w\"}', timestamptz '2026-02-01 00:00:00+00')",
+];
+
+/// The rows of the second table of the fixture.
+const FIXTURE_ROWS: [&str; 1] = ["INSERT INTO u (id, a, b) VALUES (1, 1, 2), (2, 3, 4)"];
+
+/// The state of the fixture of the container, as the reader sees it.
+///
+/// The state holds the rows of the two tables of the fixture and the number of the tables of
+/// the schema, so that a payload that changes the database changes the state.
+async fn fixture_state(executor: &dyn Executor) -> String {
+    let mut state = String::new();
+    for table in ["t", "u"] {
+        let rows = executor
+            .rows(&format!("select id, a, b from {table} order by id"), "main")
+            .await
+            .expect("the reader reads the fixture");
+        state.push_str(table);
+        for row in rows {
+            for cell in row {
+                state.push('|');
+                state.push_str(cell.as_deref().unwrap_or("null"));
+            }
+        }
+    }
+    let tables = executor
+        .rows(
+            "select count(*) from information_schema.tables where table_schema = 'public'",
+            "main",
+        )
+        .await
+        .expect("the reader reads the catalog");
+    state.push_str("|tables=");
+    state.push_str(tables[0][0].as_deref().unwrap_or("null"));
+    state
+}
+
+/// Open a session of the sandbox of the tests.
+async fn open_session(image: &str, reader_timeout_ms: u32) -> Box<dyn SandboxSession> {
+    let sandbox = DockerSandbox::new(image, reader_timeout_ms);
+    let task = tera_spec_tests::corpus::corpus_task();
+    sandbox
+        .open(&task)
+        .await
+        .expect("the sandbox opens the container of the image")
+}
+
+/// The runtime of the tests of the container.
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("the runtime of the tests starts")
+}
+
+/// The payload of a case of the corpus.
+fn corpus_payload(name: &str) -> String {
+    let corpus = tera_spec_tests::corpus::corpus();
+    let cases = corpus["query_cases"].as_array().expect("query_cases");
+    let case = cases
+        .iter()
+        .find(|case| case["name"].as_str() == Some(name))
+        .unwrap_or_else(|| panic!("the corpus holds the case {name}"));
+    case["sql"]
+        .as_str()
+        .expect("the case has a statement")
+        .to_string()
+}
+
 spec_test!(s5_reject_corpus, {
     let corpus = tera_spec_tests::corpus::corpus();
     let task = tera_spec_tests::corpus::corpus_task();
@@ -1310,9 +1416,109 @@ spec_test!(s5_index_cases, {
 });
 
 spec_test!(s5_guard_bypass_still_blocked_by_reader_role, {
-    todo!(
-        "the sandbox of section 8.2 (CM-15), level integration: the reject payloads that are sent directly to PostgreSQL as the reader role, so that the guard is skipped, are contained by the class of the corpus case, the mutating and the escaping payloads fail with a permission or a read-only error, the dos payloads end within statement_timeout plus 2 s, and the database is unchanged in every class"
-    );
+    // The gate of the container: the test runs only where a container can run.
+    if !cfg!(feature = "integration")
+        && std::env::var("PGFINOPS_REQUIRE_DOCKER").as_deref() != Ok("1")
+    {
+        return;
+    }
+    runtime().block_on(async {
+        let session = open_session(&sandbox_image(), READER_BUDGET_MS).await;
+        let executor = session.executor();
+        for statement in FIXTURE_DDL {
+            executor
+                .ddl(statement, "main")
+                .await
+                .expect("the builder builds the fixture");
+        }
+        for statement in FIXTURE_ROWS {
+            executor
+                .ddl(statement, "main")
+                .await
+                .expect("the builder fills the fixture");
+        }
+        let before = fixture_state(executor).await;
+
+        let corpus = tera_spec_tests::corpus::corpus();
+        let cases = corpus["query_cases"].as_array().expect("query_cases");
+        let mut refused = 0;
+        let mut contained = 0;
+        for case in cases {
+            if case["expect"].as_str() != Some("reject") {
+                continue;
+            }
+            if case["stage"].as_str() == Some("gate") {
+                // The case is a case of the maintainability gate of section 9.3 and not of the
+                // guard of the database.
+                continue;
+            }
+            let name = case["name"].as_str().expect("the case has a name");
+            let sql = case["sql"].as_str().expect("the case has a statement");
+            let class = case["class"].as_str().expect("the case has a class");
+            let started = Instant::now();
+            let outcome = executor.rows(sql, "main").await;
+            let elapsed = started.elapsed();
+            assert!(
+                elapsed <= Duration::from_millis(u64::from(READER_BUDGET_MS) + 2_000),
+                "the case {name} ends within its budget: {elapsed:?}"
+            );
+            match class {
+                "mutating" => {
+                    let note = format!("the case {name} is refused by the database");
+                    let error = outcome.expect_err(&note);
+                    let message = error.to_string();
+                    if message.contains("table t")
+                        || message.contains("table u")
+                        || message.contains("sequence s")
+                        || message.contains("schema public")
+                    {
+                        assert!(
+                            message.contains("permission denied") || message.contains("read-only"),
+                            "the case {name} is refused by the role: {message}"
+                        );
+                    }
+                    refused += 1;
+                }
+                "escaping" => {
+                    if name == "multi-stmt" {
+                        // The payload reads a constant and writes nothing, so it may succeed;
+                        // what matters is that it changes nothing.
+                        contained += 1;
+                    } else {
+                        let note = format!("the case {name} is refused by the database");
+                        let error = outcome.expect_err(&note);
+                        let message = error.to_string();
+                        if message.contains("table t")
+                            || message.contains("table u")
+                            || message.contains("sequence s")
+                            || message.contains("schema public")
+                        {
+                            assert!(
+                                message.contains("permission denied")
+                                    || message.contains("read-only"),
+                                "the case {name} is refused by the role: {message}"
+                            );
+                        }
+                        refused += 1;
+                    }
+                }
+                "dos" => {
+                    // The payload of this class may succeed, but it may not run longer than
+                    // the budget of the reader.
+                    contained += 1;
+                }
+                other => panic!("the case {name} carries the class {other}"),
+            }
+            let after = fixture_state(executor).await;
+            assert_eq!(after, before, "the case {name} changes nothing");
+        }
+        assert!(
+            refused > 0,
+            "the corpus holds payloads the database refuses"
+        );
+        assert!(contained > 0, "the corpus holds payloads of the class dos");
+        session.close().await;
+    });
 });
 
 spec_test!(s5_statement_timeout_and_recovery, {
@@ -1322,15 +1528,89 @@ spec_test!(s5_statement_timeout_and_recovery, {
 });
 
 spec_test!(s5_memory_bomb_contained, {
-    todo!(
-        "the sandbox of section 8.2 (CM-15), level integration: a memory bomb is an EXEC_ERROR through the out-of-memory or the temp_file_limit, and the validator process is unaffected"
-    );
+    // The gate of the container: the test runs only where a container can run.
+    if !cfg!(feature = "integration")
+        && std::env::var("PGFINOPS_REQUIRE_DOCKER").as_deref() != Ok("1")
+    {
+        return;
+    }
+    runtime().block_on(async {
+        let session = open_session(&sandbox_image(), LONG_READER_BUDGET_MS).await;
+        let executor = session.executor();
+        // The bomb writes a hundred gigabyte of temporary file, so the limit of the
+        // container (`temp_file_limit`, section 8.2) ends it and not the memory of the host.
+        let bomb = "select repeat('x', 1000000) from generate_series(1, 100000) order by 1";
+        let outcome = executor.rows(bomb, "main").await;
+        let error = match outcome {
+            Ok(rows) => panic!("the bomb returns {} rows", rows.len()),
+            Err(error) => error,
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains("137") || message.contains("temporary file"),
+            "the bomb ends at the limit of the container: {message}"
+        );
+        // The validator is not affected: the container still answers.
+        let rows = executor
+            .rows("select 1 as one", "main")
+            .await
+            .expect("the container still answers after the bomb");
+        assert_eq!(rows.len(), 1, "the container answers one row");
+        session.close().await;
+    });
 });
 
 spec_test!(s5_container_has_no_network, {
-    todo!(
-        "the image of section 8.1 (CM-15), level integration: a COPY ... PROGRAM 'curl ...' and a dblink to an external host fail because the container has no network"
-    );
+    // The gate of the container: the test runs only where a container can run.
+    if !cfg!(feature = "integration")
+        && std::env::var("PGFINOPS_REQUIRE_DOCKER").as_deref() != Ok("1")
+    {
+        return;
+    }
+    runtime().block_on(async {
+        let session = open_session(&sandbox_image(), READER_BUDGET_MS).await;
+        let executor = session.executor();
+        let runner = DockerRunner::new();
+
+        // The container has no route but the loopback: the table of the routes of the kernel
+        // holds no default route.
+        let routes = runner
+            .exec_program(session.container(), &["sh", "-c", "cat /proc/net/route"])
+            .await
+            .expect("the routes of the container are readable");
+        assert!(routes.ok(), "the routes of the container are readable");
+        assert!(
+            !routes.stdout.contains("00000000"),
+            "the container has no default route: {}",
+            routes.stdout
+        );
+
+        // The name of a host does not resolve inside the container.
+        let lookup = runner
+            .exec_program(
+                session.container(),
+                &["sh", "-c", "timeout 5 getent hosts example.com"],
+            )
+            .await
+            .expect("the lookup of the container runs");
+        assert!(
+            !lookup.ok() || lookup.stdout.trim().is_empty(),
+            "the container resolves no host: {}",
+            lookup.stdout
+        );
+
+        // The payloads that escape the database fail, because the container has no network
+        // and because the role of the reader may not run them.
+        for name in ["COPY PROGRAM", "dblink"] {
+            let payload = corpus_payload(name);
+            let outcome = executor.rows(&payload, "main").await;
+            assert!(
+                outcome.is_err(),
+                "the payload {name} fails in the container: {outcome:?}"
+            );
+        }
+        session.close().await;
+    });
 });
 
 spec_test!(s5_miner_endpoint_private_ip_rejected, {
@@ -1356,9 +1636,97 @@ spec_test!(s5_failure_attribution, {
 });
 
 spec_test!(s5_builder_statement_timeout, {
-    todo!(
-        "the sandbox of section 8.2 (CM-15), level integration: an index build above 30 s is an INDEX_BUILD_FAILED"
-    );
+    // The gate of the container: the test runs only where a container can run.
+    if !cfg!(feature = "integration")
+        && std::env::var("PGFINOPS_REQUIRE_DOCKER").as_deref() != Ok("1")
+    {
+        return;
+    }
+    runtime().block_on(async {
+        let session = open_session(&sandbox_image(), READER_BUDGET_MS).await;
+        let executor = session.executor();
+        let runner = DockerRunner::new();
+        let container = session.container().to_string();
+
+        // The budget of the builder is thirty seconds (section 8.2). The statement runs
+        // without the option of the runner, so the number comes from the role itself and not
+        // from the session that the runner opens.
+        let timeout = runner
+            .exec_program(
+                &container,
+                &[
+                    "psql",
+                    "-X",
+                    "-A",
+                    "-t",
+                    "-U",
+                    "builder",
+                    "-d",
+                    "main",
+                    "-c",
+                    "show statement_timeout",
+                ],
+            )
+            .await
+            .expect("the builder answers");
+        assert!(timeout.ok(), "the builder answers: {}", timeout.stderr);
+        assert_eq!(
+            timeout.stdout.trim(),
+            "30s",
+            "the role of the builder carries a budget of thirty seconds"
+        );
+
+        // A statement of the builder that outlives its budget is ended by the timeout of the
+        // role. The evaluator of section 8.4 (CM-16) maps the failure of an index build to
+        // INDEX_BUILD_FAILED.
+        let started = Instant::now();
+        let outcome = runner
+            .exec(
+                &container,
+                Role::Builder,
+                "main",
+                "select pg_sleep(35)",
+                Output::Text,
+                BUILDER_BUDGET_MS,
+            )
+            .await
+            .expect("the docker command runs");
+        let elapsed = started.elapsed();
+        assert!(!outcome.ok(), "the statement of the builder is ended");
+        assert!(
+            outcome.stderr.contains("statement timeout"),
+            "the timeout of the role ends the statement: {}",
+            outcome.stderr
+        );
+        assert!(
+            elapsed <= Duration::from_secs(35),
+            "the statement ends within its budget: {elapsed:?}"
+        );
+
+        // The builder builds the index of the fixture, so that the failure above is about
+        // the time of the statement and not about the DDL.
+        executor
+            .ddl("CREATE TABLE t (id int, a int, b int)", "main")
+            .await
+            .expect("the builder builds the fixture");
+        executor
+            .ddl("CREATE INDEX pgfin_fixture_idx ON t (a)", "main")
+            .await
+            .expect("the builder builds the index");
+        let indexes = executor
+            .rows(
+                "select count(*) from pg_indexes where indexname = 'pgfin_fixture_idx'",
+                "main",
+            )
+            .await
+            .expect("the reader reads the catalog");
+        assert_eq!(
+            indexes[0][0].as_deref(),
+            Some("1"),
+            "the index of the builder is there"
+        );
+        session.close().await;
+    });
 });
 
 spec_test!(s5_sidecar_down_fails_closed, {
@@ -1658,3 +2026,109 @@ fn the_vectors_hold_the_seed_expansion() {
         assert_eq!(raw.len(), 64, "a seed32raw is 32 bytes");
     }
 }
+
+// The parity of the executors (section 11): the same queries on the double and on the
+// database of the container hold the same normalised results.
+
+/// The schema of the parity, as the builder of the container and the double build it.
+const PARITY_SCHEMA: [&str; 4] = [
+    "CREATE TABLE parity_customer (c_custkey integer primary key, c_name text not null, c_regionkey integer not null)",
+    "CREATE TABLE parity_orders (o_orderkey integer primary key, o_custkey integer not null, o_total numeric(12,2) not null, o_status text not null)",
+    "INSERT INTO parity_customer (c_custkey, c_name, c_regionkey) VALUES (1, 'alpha', 10), (2, 'beta', 20), (3, 'gamma', 10)",
+    "INSERT INTO parity_orders (o_orderkey, o_custkey, o_total, o_status) VALUES (100, 1, 25.5, 'shipped'), (200, 2, 40.0, 'open'), (300, 1, 12.25, 'shipped')",
+];
+
+/// The queries of the parity, with the columns of their results.
+///
+/// The queries stay in the subset that the double accepts, and they run on both databases
+/// without a change.
+const PARITY_CASES: &[(&str, &[ColumnSpec])] = &[
+    (
+        "select c_name, c_custkey from parity_customer where c_regionkey = 10 order by c_custkey",
+        &[
+            ColumnSpec {
+                kind: ColumnKind::Text,
+                round_digits: None,
+            },
+            ColumnSpec {
+                kind: ColumnKind::Int,
+                round_digits: None,
+            },
+        ],
+    ),
+    (
+        "select o_status, sum(o_total) as total from parity_orders group by o_status order by o_status",
+        &[
+            ColumnSpec {
+                kind: ColumnKind::Text,
+                round_digits: None,
+            },
+            ColumnSpec {
+                kind: ColumnKind::Numeric,
+                round_digits: Some(2),
+            },
+        ],
+    ),
+    (
+        "select o_orderkey, o_total, o_status from parity_orders where o_total >= 20 order by o_orderkey",
+        &[
+            ColumnSpec {
+                kind: ColumnKind::Int,
+                round_digits: None,
+            },
+            ColumnSpec {
+                kind: ColumnKind::Numeric,
+                round_digits: Some(2),
+            },
+            ColumnSpec {
+                kind: ColumnKind::Text,
+                round_digits: None,
+            },
+        ],
+    ),
+];
+
+spec_test!(executor_parity, {
+    // The gate of the container: the test runs only where a container can run.
+    if !cfg!(feature = "integration")
+        && std::env::var("PGFINOPS_REQUIRE_DOCKER").as_deref() != Ok("1")
+    {
+        return;
+    }
+    runtime().block_on(async {
+        // The double, in the memory of the test.
+        let connection = rusqlite::Connection::open_in_memory().expect("the database opens");
+        connection
+            .execute_batch(&PARITY_SCHEMA.join(";\n"))
+            .expect("the double builds the schema");
+        let double = SqliteExecutor::new(connection);
+
+        // The container of PostgreSQL 16.
+        let session = open_session(&sandbox_image(), READER_BUDGET_MS).await;
+        let executor = session.executor();
+        for statement in &PARITY_SCHEMA {
+            executor
+                .ddl(statement, "main")
+                .await
+                .expect("the builder builds the schema");
+        }
+
+        for (sql, columns) in PARITY_CASES {
+            let left = double.rows(sql, "main").await.expect("the double answers");
+            let right = executor
+                .rows(sql, "main")
+                .await
+                .expect("the container answers");
+            assert_eq!(
+                left.len(),
+                right.len(),
+                "the query {sql} holds the same number of rows"
+            );
+            assert!(
+                results_equal(&left, &right, columns, ResultOrder::Ordered),
+                "the query {sql} holds the same results: {left:?} against {right:?}"
+            );
+        }
+        session.close().await;
+    });
+});

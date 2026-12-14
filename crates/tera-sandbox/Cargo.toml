@@ -9,5 +9,25 @@ repository.workspace = true
 publish = false
 readme = "README.md"
 
+[features]
+# The tests that need a container of PostgreSQL 16 read the image of the environment
+# variable `PGFIN_SANDBOX_IMAGE`; the feature turns the whole set on at once.
+integration = []
+
+[dependencies]
+async-trait = "0.1"
+# The default features of rusqlite pull hashlink, hashbrown, and foldhash, and foldhash
+# carries the Zlib licence, which `deny.toml` does not allow. The executor double needs
+# none of them, so the default features stay off.
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+serde_json = "1"
+# The types of the wire and of the shared types.
+tera-core = { path = "../tera-core" }
+# The rules of the index, so that the sandbox builds the DDL of an index.
+tera-sql = { path = "../tera-sql" }
+# The tolerance of the stability of a measurement.
+tera-scoring = { path = "../tera-scoring" }
+tokio = { version = "1.54", features = ["macros", "process", "rt", "rt-multi-thread", "sync", "time"] }
+
 [lints]
 workspace = true

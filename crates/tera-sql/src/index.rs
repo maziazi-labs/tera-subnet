@@ -195,6 +195,29 @@ fn check_options(spec: &IndexSpec) -> Option<String> {
             spec.include.len()
         ));
     }
+    let names: Vec<&str> = spec
+        .include
+        .iter()
+        .map(tera_core::wire::Ident::as_str)
+        .collect();
+    check_include_names(&names)
+}
+
+/// The names of the `INCLUDE` columns of an index, checked against the rules of a plain name.
+///
+/// The names of the columns reach the DDL of the index, so a name that is not a plain name
+/// is refused before the DDL is built.
+///
+/// # Arguments
+///
+/// * `names` - the names of the columns, as the index carries them.
+#[must_use]
+pub fn check_include_names(names: &[&str]) -> Option<String> {
+    for name in names {
+        if let Err(error) = tera_core::wire::check_name((*name).to_string()) {
+            return Some(format!("the column {name} is not a plain name: {error}"));
+        }
+    }
     None
 }
 
@@ -446,7 +469,7 @@ fn literal_of_const(constant: &pg_query::protobuf::AConst) -> Option<Literal> {
         pg_query::protobuf::a_const::Val::Ival(value) => {
             Some(Literal::Integer(i64::from(value.ival)))
         }
-        pg_query::protobuf::a_const::Val::Fval(value) => Some(Literal::Float(value.fval.clone())),
+        pg_query::protobuf::a_const::Val::Fval(value) => literal_of_text(&value.fval),
         pg_query::protobuf::a_const::Val::Boolval(value) => Some(Literal::Boolean(value.boolval)),
         pg_query::protobuf::a_const::Val::Sval(value) => Some(Literal::Text(value.sval.clone())),
         pg_query::protobuf::a_const::Val::Bsval(_) => None,
@@ -459,6 +482,19 @@ fn literal_of_ref(node: &NodeRef<'_>) -> Option<Literal> {
         return None;
     };
     literal_of_const(constant)
+}
+
+/// The literal a text of a constant holds.
+///
+/// The tree of the parser holds a 32-bit integer, so a value of 64 bits is written as a
+/// numeric constant; such a constant is an integer, and the rules of the guard read it as
+/// one, so that a constant is never taken for a name or a text.
+#[must_use]
+pub fn literal_of_text(text: &str) -> Option<Literal> {
+    match text.parse::<i64>() {
+        Ok(number) => Some(Literal::Integer(number)),
+        Err(_) => Some(Literal::Float(text.to_string())),
+    }
 }
 
 /// The text of a string node.
@@ -595,17 +631,44 @@ fn method_name(method: IndexMethod) -> &'static str {
 ///
 /// The text of the miner never reaches PostgreSQL: the key is written again from the shape
 /// the rules of section 6.3 accept, and the predicate is written again by the parser.
+///
+/// The index is built concurrently, because this DDL is the one the customer reads in the
+/// pull request of the portal.
 #[must_use]
 pub fn render_index_ddl(spec: &IndexSpec, assigned_name: &str) -> String {
+    render_index_ddl_with(spec, assigned_name, true)
+}
+
+/// The DDL of an index, as the sandbox of section 8.1 builds it.
+///
+/// The sandbox holds one session and one container, so the index is built with a plain
+/// `CREATE INDEX`: a concurrent build opens a second session and waits for the transactions
+/// of the first one, which the sandbox does not have.
+#[must_use]
+pub fn render_index_ddl_in_sandbox(spec: &IndexSpec, assigned_name: &str) -> String {
+    render_index_ddl_with(spec, assigned_name, false)
+}
+
+/// The DDL of an index, concurrent or not.
+fn render_index_ddl_with(spec: &IndexSpec, assigned_name: &str, concurrent: bool) -> String {
     let keys: Vec<String> = spec.columns.iter().map(render_key).collect();
+    let verb = if concurrent {
+        "CREATE INDEX CONCURRENTLY"
+    } else {
+        "CREATE INDEX"
+    };
     let mut ddl = format!(
-        "CREATE INDEX CONCURRENTLY {assigned_name} ON {} USING {} ({})",
+        "{verb} {assigned_name} ON {} USING {} ({})",
         spec.table,
         method_name(spec.method),
         keys.join(", ")
     );
     if !spec.include.is_empty() {
-        let carried: Vec<String> = spec.include.iter().map(ToString::to_string).collect();
+        let carried: Vec<String> = spec
+            .include
+            .iter()
+            .map(|column| quote_identifier(column.as_str()))
+            .collect();
         ddl.push_str(" INCLUDE (");
         ddl.push_str(&carried.join(", "));
         ddl.push(')');
@@ -669,4 +732,83 @@ fn render_predicate(spec: &IndexSpec) -> Option<String> {
 /// An identifier, quoted so that no character of it can end the statement.
 fn quote_identifier(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+#[cfg(test)]
+mod tests {
+    use tera_core::wire::{Ident, IndexColumn, IndexMethod, IndexSpec, Opclass};
+
+    use super::{
+        check_include_names, literal_of_text, render_index_ddl, render_index_ddl_in_sandbox,
+    };
+    use crate::types::Literal;
+
+    /// An index of one column, with the columns it carries.
+    fn spec(include: &[&str]) -> IndexSpec {
+        IndexSpec {
+            name: Ident::new("px_1").expect("the name of the index"),
+            table: Ident::new("app_txn").expect("the name of the table"),
+            method: IndexMethod::Btree,
+            columns: vec![IndexColumn {
+                expr: "tenant_id".to_string(),
+                opclass: Opclass::new("default").expect("the operator class"),
+                order: tera_core::wire::SortOrder::Asc,
+                nulls: None,
+            }],
+            include: include
+                .iter()
+                .map(|name| Ident::new(*name).expect("the name of the column"))
+                .collect(),
+            r#where: None,
+        }
+    }
+
+    #[test]
+    fn an_include_column_that_is_not_a_name_is_refused() {
+        let refused = check_include_names(&["amount) ; drop table app_txn ; --"]);
+        assert!(
+            refused.is_some(),
+            "the column that is not a plain name is refused"
+        );
+        assert!(
+            check_include_names(&["amount"]).is_none(),
+            "the column that is a plain name is accepted"
+        );
+    }
+
+    #[test]
+    fn the_include_columns_of_the_ddl_are_quoted() {
+        let ddl = render_index_ddl(&spec(&["amount"]), "px_1");
+        assert!(
+            ddl.contains("INCLUDE (\"amount\")"),
+            "the include is quoted: {ddl}"
+        );
+    }
+
+    #[test]
+    fn the_ddl_of_the_sandbox_is_a_plain_create_index() {
+        let ddl = render_index_ddl_in_sandbox(&spec(&[]), "px_1");
+        assert!(
+            ddl.starts_with("CREATE INDEX px_1 ON app_txn USING btree "),
+            "the sandbox builds a plain index: {ddl}"
+        );
+        assert!(
+            !ddl.contains("CONCURRENTLY"),
+            "the sandbox never builds a concurrent index: {ddl}"
+        );
+    }
+
+    #[test]
+    fn a_float_literal_of_an_integer_is_read_as_an_integer() {
+        assert_eq!(
+            literal_of_text("9007199254740993"),
+            Some(Literal::Integer(9_007_199_254_740_993)),
+            "the text of the constant is an integer"
+        );
+        assert_eq!(
+            literal_of_text("1.5"),
+            Some(Literal::Float("1.5".to_string())),
+            "the text of the constant is not an integer"
+        );
+    }
 }

@@ -98,7 +98,17 @@ impl std::fmt::Display for InvalidName {
 
 impl std::error::Error for InvalidName {}
 
-fn check_name(value: String) -> Result<String, InvalidName> {
+/// Check a name against the rules of a plain SQL name.
+///
+/// The rules are the ones of [`Ident`] and of [`Opclass`]; the index rules of the guard read
+/// them, so that a name that is not a plain name never reaches a statement.
+///
+/// # Errors
+///
+/// Returns [`InvalidName`] when the name is empty, too long, or holds a character that a
+/// plain name does not hold.
+#[must_use = "the result carries the reason the name is refused"]
+pub fn check_name(value: String) -> Result<String, InvalidName> {
     let length = value.chars().count();
     let reason = if value.is_empty() {
         NameError::Empty
@@ -121,11 +131,25 @@ fn check_name(value: String) -> Result<String, InvalidName> {
 }
 
 /// A SQL identifier: a lowercase name of at most 63 characters (section 5.3).
-#[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Ident(String);
+
+impl<'de> Deserialize<'de> for Ident {
+    /// Read an identifier from the wire, refusing a name that is not a plain name.
+    ///
+    /// The name of an index column reaches the DDL of the index, so a name that is not a
+    /// plain name is refused here, before it reaches a statement.
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        check_name(raw)
+            .map(Self)
+            .map_err(<D::Error as serde::de::Error>::custom)
+    }
+}
 
 impl Ident {
     /// The longest identifier PostgreSQL accepts.
@@ -150,11 +174,25 @@ impl std::fmt::Display for Ident {
 }
 
 /// The operator class of an index column, for example `int8_ops` (section 5.3).
-#[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Opclass(String);
+
+impl<'de> Deserialize<'de> for Opclass {
+    /// Read an operator class from the wire, refusing a name that is not a plain name.
+    ///
+    /// The operator class reaches the DDL of the index, so a name that is not a plain name
+    /// is refused here, before it reaches a statement.
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        check_name(raw)
+            .map(Self)
+            .map_err(<D::Error as serde::de::Error>::custom)
+    }
+}
 
 impl Opclass {
     /// Build an operator class, rejecting a name that is not a plain lowercase name.
@@ -661,3 +699,65 @@ impl std::fmt::Display for ValidationError {
 }
 
 impl std::error::Error for ValidationError {}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Ident, IndexSpec, Opclass};
+
+    #[test]
+    fn an_identifier_that_is_not_a_name_is_refused() {
+        for name in [
+            "",
+            "Bad Name",
+            "1tenant",
+            "tenant-id",
+            "tenant;drop",
+            "tenant\"",
+            &"a".repeat(64),
+        ] {
+            let refused = serde_json::from_value::<Ident>(json!(name));
+            assert!(
+                refused.is_err(),
+                "the identifier {name:?} is refused when it is read from the wire"
+            );
+        }
+    }
+
+    #[test]
+    fn an_operator_class_that_is_not_a_name_is_refused() {
+        for name in ["", "Int8 Ops", "ops;", "1ops"] {
+            let refused = serde_json::from_value::<Opclass>(json!(name));
+            assert!(
+                refused.is_err(),
+                "the operator class {name:?} is refused when it is read from the wire"
+            );
+        }
+    }
+
+    #[test]
+    fn a_plain_name_is_read_from_the_wire() {
+        let ident: Ident = serde_json::from_value(json!("tenant_id")).expect("the identifier");
+        assert_eq!(ident.as_str(), "tenant_id");
+        let opclass: Opclass =
+            serde_json::from_value(json!("int8_ops")).expect("the operator class");
+        assert_eq!(opclass.as_str(), "int8_ops");
+    }
+
+    #[test]
+    fn an_index_with_a_hostile_include_column_is_refused() {
+        let spec = json!({
+            "name": "px_1",
+            "table": "app_txn",
+            "method": "btree",
+            "columns": [{ "expr": "tenant_id" }],
+            "include": ["amount) ; drop table app_txn ; --"]
+        });
+        let refused = serde_json::from_value::<IndexSpec>(spec);
+        assert!(
+            refused.is_err(),
+            "the index with a hostile include column is refused when it is read from the wire"
+        );
+    }
+}

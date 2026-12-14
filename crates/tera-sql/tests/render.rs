@@ -96,7 +96,10 @@ fn the_ddl_of_an_index_carries_the_assigned_name() {
         ddl.contains("\"created_at\" DESC NULLS LAST"),
         "the key: {ddl}"
     );
-    assert!(ddl.contains("INCLUDE (id)"), "the include: {ddl}");
+    assert!(
+        ddl.contains("INCLUDE (\"id\")"),
+        "the include is quoted: {ddl}"
+    );
     assert!(ddl.ends_with("WHERE amount > 0"), "the predicate: {ddl}");
 }
 

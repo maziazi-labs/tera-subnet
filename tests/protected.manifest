@@ -3,7 +3,7 @@
     ".github/CODEOWNERS":
       "5bda1e5c3e21bcfba53a60eb73f9094062b884cd733ce2f19878f70782e62e2e",
     ".github/workflows/pipeline.yml":
-      "faa1cd670186d95f720eca255541184d64981bfe648ea6446479d1ff05788982",
+      "cf302cf222d941f8eaa2c71fd8a5350ceaff975e1e4a01b9f47aea6746df0cf3",
     ".sqlfluff":
       "8aa917dc4d4d4c0be6ed1447d318dee9427dfde7e3316ecb71ca4d2f22a20f86",
     "CONTRIBUTING.md":
@@ -13,7 +13,7 @@
     "clippy.toml":
       "45b78cdac444546d03411bf607b776b2627ec5d043a255765d13cbd670a0606c",
     "crates/tera-spec-tests/Cargo.toml":
-      "9f7cc7d12989e303e2ae18bc57b0ffadc9aed6fe38cf117b7dc55ea4133ba3ed",
+      "53b11894156ea9cad82dc9c4c65a4575d1db5a78e1620f3e9465405e9fbe4dc1",
     "crates/tera-spec-tests/README.md":
       "ad3431ca73ac9be40f591b2b752d997e91dcdd8e2586e5d343c1c11119dd1763",
     "crates/tera-spec-tests/src/corpus.rs":
@@ -31,7 +31,7 @@
     "crates/tera-spec-tests/src/scoring.rs":
       "cafc1ab92ba1d7dc8f4b20302e02298d704ffbac68253a2c4a96331594bee489",
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
-      "f2c4f97b1e460de132a986e8748713d39ff8a4e2762223c11de5c2c267469d3b",
+      "74650b9f2b1ab26c1814ba0192a11ac39506fb2fee3449ed2c85e6f160d1caeb",
     "crates/tera-spec-tests/tests/anonymizer.rs":
       "ce43a4ec0ccdd2885ce655ac6db74ee4047aa10d0ff1546d4b916969c7b4fbfe",
     "crates/tera-spec-tests/tests/no_legacy.rs":
@@ -71,6 +71,7 @@
     "a147f9f38f612f011fac2f4e74fbbc47c55ca46a",
   "test_ids": [
     "crates/tera-spec-tests/tests/adversarial_sim.rs::every_corpus_case_carries_a_class",
+    "crates/tera-spec-tests/tests/adversarial_sim.rs::executor_parity",
     "crates/tera-spec-tests/tests/adversarial_sim.rs::s1_empty_anchor_result_redraws_parameters",
     "crates/tera-spec-tests/tests/adversarial_sim.rs::s1_hardcoded_values_rejected",
     "crates/tera-spec-tests/tests/adversarial_sim.rs::s1_hidden_seed_unavailable_before_deadline",

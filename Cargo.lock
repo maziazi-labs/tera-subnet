@@ -1623,6 +1623,15 @@ dependencies = [
 [[package]]
 name = "tera-sandbox"
 version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "rusqlite",
+ "serde_json",
+ "tera-core",
+ "tera-scoring",
+ "tera-sql",
+ "tokio",
+]
 
 [[package]]
 name = "tera-scoring"
@@ -1655,6 +1664,7 @@ dependencies = [
  "serde_json",
  "tera-core",
  "tera-miner",
+ "tera-sandbox",
  "tera-scoring",
  "tera-sidecar-client",
  "tera-sql",
