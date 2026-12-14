@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scoring_version": 2,
+  "scoring_version": 3,
   "tolerance": 1e-06,
   "cases": [
     {

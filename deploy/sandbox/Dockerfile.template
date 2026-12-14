@@ -1,0 +1,54 @@
+# The image of a dataset family (Dokumentasi.md section 8.1).
+#
+# The build context is the `deploy` directory, and the family is the argument of the build:
+#
+#   docker build -t tera-sandbox-test:local -f deploy/sandbox/Dockerfile.template deploy/
+#   docker build -t tera-sandbox-tpch:local --build-arg FAMILY=tpch \
+#     -f deploy/sandbox/Dockerfile.template deploy/
+#
+# The image holds two databases with the same schema, `main` (seed 0.42) and `alt` (seed
+# 0.77), the roles of section 8.2, the extensions `pg_trgm` and `btree_gin`, and the data
+# of the family with the statistics of the build time.
+FROM postgres:16
+
+# The family of the dataset; the builders live in `deploy/datasets/<family>`.
+ARG FAMILY=django
+
+# The data directory is outside the volume path of the base image, so that the data of the
+# image is not a volume that the container hides.
+ENV PGDATA=/pgdata
+
+RUN mkdir -p /pgdata && chown postgres:postgres /pgdata && chmod 700 /pgdata
+
+USER postgres
+
+COPY sandbox/roles.sql /tmp/roles.sql
+COPY sandbox/grants.sql /tmp/grants.sql
+COPY sandbox/reader.sql /tmp/reader.sql
+COPY datasets/${FAMILY}/schema.sql /tmp/schema.sql
+COPY datasets/${FAMILY}/load.sql /tmp/load.sql
+
+RUN set -eux; \
+    B=/usr/lib/postgresql/16/bin; \
+    $B/initdb -D /pgdata -A trust >/dev/null; \
+    $B/pg_ctl -D /pgdata -o "-c listen_addresses='' -c unix_socket_directories=/tmp -c max_parallel_workers_per_gather=0 -c jit=off -c autovacuum=off" -w start >/dev/null; \
+    $B/psql -h /tmp -d postgres -v ON_ERROR_STOP=1 -f /tmp/roles.sql >/dev/null; \
+    $B/psql -h /tmp -d postgres -v ON_ERROR_STOP=1 \
+      -c "CREATE EXTENSION IF NOT EXISTS pg_trgm" \
+      -c "CREATE EXTENSION IF NOT EXISTS btree_gin" >/dev/null; \
+    for db in main alt; do \
+      $B/createdb -h /tmp "$db"; \
+      seed=0.42; alt_flag=""; \
+      if [ "$db" = "alt" ]; then seed=0.77; alt_flag="-v alt_db=1"; fi; \
+      $B/psql -h /tmp -d "$db" -v ON_ERROR_STOP=1 -v dbname="$db" -f /tmp/grants.sql >/dev/null; \
+      $B/psql -h /tmp -d "$db" -v ON_ERROR_STOP=1 -v seed="$seed" \
+        -c "SET ROLE builder" -f /tmp/schema.sql >/dev/null; \
+      $B/psql -h /tmp -d "$db" -v ON_ERROR_STOP=1 -v seed="$seed" $alt_flag \
+        -c "SET ROLE builder" -f /tmp/load.sql >/dev/null; \
+      $B/psql -h /tmp -d "$db" -v ON_ERROR_STOP=1 \
+        -c "SET ROLE builder" -f /tmp/reader.sql >/dev/null; \
+      $B/psql -h /tmp -d "$db" -v ON_ERROR_STOP=1 \
+        -c "set default_statistics_target = 10000" \
+        -c "vacuum (freeze, analyze)" >/dev/null; \
+    done; \
+    $B/pg_ctl -D /pgdata -m fast -w stop >/dev/null
