@@ -13,7 +13,7 @@
     "clippy.toml":
       "45b78cdac444546d03411bf607b776b2627ec5d043a255765d13cbd670a0606c",
     "crates/tera-spec-tests/Cargo.toml":
-      "1f1e40f3a3ed6b08a6b14d25b25f6e32d49e06ddd1e29e2a8cb79ff0fbe97ae3",
+      "9f7cc7d12989e303e2ae18bc57b0ffadc9aed6fe38cf117b7dc55ea4133ba3ed",
     "crates/tera-spec-tests/README.md":
       "ad3431ca73ac9be40f591b2b752d997e91dcdd8e2586e5d343c1c11119dd1763",
     "crates/tera-spec-tests/src/corpus.rs":
@@ -31,7 +31,7 @@
     "crates/tera-spec-tests/src/scoring.rs":
       "cafc1ab92ba1d7dc8f4b20302e02298d704ffbac68253a2c4a96331594bee489",
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
-      "2d537ea3a5125f1f42e6799f41b20334413eed5e8d6908088d6c1b5a1b1549ae",
+      "f2c4f97b1e460de132a986e8748713d39ff8a4e2762223c11de5c2c267469d3b",
     "crates/tera-spec-tests/tests/anonymizer.rs":
       "98cf49d3e7d1d75ef504f6dc6ce67e03217ff565fa4e70c33f6e06c8cf750b6e",
     "crates/tera-spec-tests/tests/no_legacy.rs":
