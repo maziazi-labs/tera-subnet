@@ -57,6 +57,7 @@ pub fn canonical_hash(sql: &str) -> Result<String, HashError> {
     tree::walk_result(&mut parsed.protobuf, &mut |node| -> Result<(), HashError> {
         if let Some(kind) = node.node.as_mut() {
             zero_location(kind);
+            zero_nested_location(kind);
         }
         Ok(())
     })?;
@@ -194,6 +195,97 @@ fn zero_location(kind: &mut NodeEnum) {
         NodeEnum::XmlExpr(node) => node.location = 0,
         NodeEnum::XmlSerialize(node) => node.location = 0,
         _ => {}
+    }
+}
+
+/// Erase the location of the nested messages a node holds (section 9.5, step 1).
+///
+/// The traversal of the crate descends into a nested message and walks its children, but it
+/// never visits the message itself, so the location of such a message follows the text of the
+/// statement. Two texts that differ only in spaces would then hash differently, and the
+/// anonymizer of section 9.1 could not restore the canonical hash of a statement.
+///
+/// The messages below are the ones a query holds: the canonical hash is computed over the
+/// query of a candidate and over the query of a task.
+fn zero_nested_location(kind: &mut NodeEnum) {
+    match kind {
+        NodeEnum::SelectStmt(node) => zero_nested(node.with_clause.as_mut()),
+        NodeEnum::InsertStmt(node) => zero_nested(node.with_clause.as_mut()),
+        NodeEnum::UpdateStmt(node) => zero_nested(node.with_clause.as_mut()),
+        NodeEnum::DeleteStmt(node) => zero_nested(node.with_clause.as_mut()),
+        NodeEnum::MergeStmt(node) => zero_nested(node.with_clause.as_mut()),
+        NodeEnum::CommonTableExpr(node) => {
+            zero_nested(node.search_clause.as_mut());
+            zero_nested(node.cycle_clause.as_mut());
+        }
+        NodeEnum::FuncCall(node) => zero_nested(node.over.as_mut()),
+        NodeEnum::JsonAggConstructor(node) => zero_nested(node.over.as_mut()),
+        NodeEnum::TypeCast(node) => zero_nested(node.type_name.as_mut()),
+        NodeEnum::RangeTableFuncCol(node) => zero_nested(node.type_name.as_mut()),
+        NodeEnum::JsonReturning(node) => zero_nested(node.format.as_mut()),
+        NodeEnum::JsonValueExpr(node) => zero_nested(node.format.as_mut()),
+        NodeEnum::JsonIsPredicate(node) => zero_nested(node.format.as_mut()),
+        NodeEnum::JsonExpr(node) => {
+            zero_nested(node.format.as_mut());
+            zero_nested(node.on_empty.as_mut());
+            zero_nested(node.on_error.as_mut());
+        }
+        NodeEnum::JsonFuncExpr(node) => {
+            zero_nested(node.on_empty.as_mut());
+            zero_nested(node.on_error.as_mut());
+        }
+        NodeEnum::JsonArrayQueryConstructor(node) => zero_nested(node.format.as_mut()),
+        NodeEnum::JsonTable(node) => {
+            zero_nested(node.pathspec.as_mut());
+            zero_nested(node.on_error.as_mut());
+        }
+        NodeEnum::JsonTableColumn(node) => {
+            zero_nested(node.type_name.as_mut());
+            zero_nested(node.pathspec.as_mut());
+            zero_nested(node.format.as_mut());
+            zero_nested(node.on_empty.as_mut());
+            zero_nested(node.on_error.as_mut());
+        }
+        _ => {}
+    }
+}
+
+/// A nested message whose location the canonical hash erases (section 9.5, step 1).
+trait ZeroLocation {
+    /// Erase the location of the message.
+    fn zero_location(&mut self);
+}
+
+/// Write the implementation of [`ZeroLocation`] for one message of the protobuf.
+macro_rules! zero_location {
+    ($name:ident) => {
+        impl ZeroLocation for pg_query::protobuf::$name {
+            fn zero_location(&mut self) {
+                self.location = 0;
+            }
+        }
+    };
+}
+
+zero_location!(CteCycleClause);
+zero_location!(CteSearchClause);
+zero_location!(JsonBehavior);
+zero_location!(JsonFormat);
+zero_location!(JsonTablePathSpec);
+zero_location!(TypeName);
+zero_location!(WithClause);
+zero_location!(WindowDef);
+
+impl<T: ZeroLocation> ZeroLocation for Box<T> {
+    fn zero_location(&mut self) {
+        (**self).zero_location();
+    }
+}
+
+/// Erase the location of one nested message.
+fn zero_nested<T: ZeroLocation>(node: Option<&mut T>) {
+    if let Some(node) = node {
+        node.zero_location();
     }
 }
 
