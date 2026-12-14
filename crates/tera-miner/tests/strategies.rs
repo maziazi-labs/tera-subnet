@@ -4,6 +4,7 @@
 //! a model and repairs its answer with the local guard of `tera-sql`. The model is replaced
 //! by a scripted client, so no network is needed.
 
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -280,4 +281,99 @@ async fn the_external_strategy_refuses_an_answer_that_is_not_a_solution() {
 
     assert!(outcome.is_err());
     assert!(!matches!(outcome, Ok(Solution { .. })));
+}
+
+#[tokio::test]
+async fn the_external_strategy_does_not_publish_the_command_of_the_operator() {
+    // The note travels to every validator of the round, so it never carries the command:
+    // its arguments may hold a secret.
+    let strategy = ExternalStrategy::new("my-tool --token s3cret", Duration::from_secs(30));
+
+    let note = strategy
+        .note(&request(), &request().baseline)
+        .expect("the strategy has a note");
+
+    assert!(!note.contains("s3cret"));
+    assert!(!note.contains("my-tool"));
+}
+
+#[tokio::test]
+async fn the_external_strategy_kills_the_command_that_outlives_its_budget() {
+    let directory =
+        std::env::temp_dir().join(format!("tera-miner-external-kill-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("the directory is created");
+    let script = directory.join("hang.sh");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\necho $$ > \"$0.pid\"\ncat > /dev/null\nexec sleep 30\n",
+    )
+    .expect("the script is written");
+
+    let strategy = ExternalStrategy::new(
+        format!("sh {}", script.display()),
+        Duration::from_millis(200),
+    );
+
+    let outcome = strategy.propose(&request()).await;
+
+    assert!(outcome.is_err());
+    let mut pid_text = String::new();
+    for _ in 0..40 {
+        if let Ok(text) = std::fs::read_to_string(format!("{}.pid", script.display())) {
+            pid_text = text;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let pid: i32 = pid_text.trim().parse().expect("the command writes its pid");
+
+    // The command is killed, so that no process of the miner outlives its round.
+    let mut gone = false;
+    for _ in 0..100 {
+        if !process_exists(pid) {
+            gone = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    std::fs::remove_dir_all(&directory).ok();
+
+    assert!(gone, "the command of the operator outlived its budget");
+}
+
+#[tokio::test]
+async fn the_prompt_of_the_model_carries_a_bounded_schema() {
+    let mut request = request();
+    request.ddl = vec![format!(
+        "CREATE TABLE t (a int8, b text DEFAULT '{}');",
+        "x".repeat(50_000)
+    )];
+    let model = ScriptedModel::new(vec![good_answer()]);
+    let strategy = LlmLoopStrategy::new(
+        Arc::clone(&model) as Arc<dyn LlmClient>,
+        StrategyProfile::General,
+    );
+
+    strategy
+        .propose(&request)
+        .await
+        .expect("the strategy answers");
+
+    let prompt = model.prompts().remove(0);
+    assert!(
+        prompt.user.len() < 50_000,
+        "the schema of the prompt is bounded"
+    );
+    assert!(prompt.user.contains("the schema is truncated"));
+}
+
+/// Whether a process of the system is still there.
+fn process_exists(pid: i32) -> bool {
+    Command::new("kill")
+        .arg("-0")
+        .arg(pid.to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }

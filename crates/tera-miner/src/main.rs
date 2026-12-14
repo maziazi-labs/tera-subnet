@@ -49,6 +49,12 @@ async fn main() -> ExitCode {
     // The sidecar of the miner. With PGFIN_SPAWN_SIDECAR the miner starts it as a child
     // process; otherwise it talks to the socket of a sidecar that is already running, which
     // is the mode of scripts/check_testnet.sh.
+    //
+    // The child is started with PGFIN_SIDECAR_PROGRAM (python3 by default), so the program
+    // must be able to import tera_sidecar: the operator sets PYTHONPATH, or installs the
+    // package of the sidecar. The miner stops when the sidecar stops; the restart with a
+    // back-off belongs to the supervisor of the sidecar client, which does not export the
+    // command of the sidecar yet.
     let mut child = None;
     if config.spawn_sidecar {
         match start_sidecar(&config) {

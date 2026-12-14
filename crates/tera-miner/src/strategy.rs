@@ -110,6 +110,9 @@ impl OptimizerStrategy for ExternalStrategy {
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
+                // The command is killed when the budget of the round is spent, so that no
+                // process of the miner outlives the round that started it.
+                .kill_on_drop(true)
                 .spawn()
                 .map_err(|error| {
                     StrategyError::Failed(format!("the strategy command does not start: {error}"))
@@ -149,10 +152,9 @@ impl OptimizerStrategy for ExternalStrategy {
     }
 
     fn note(&self, _request: &OptimizeRequest, _solution: &Solution) -> Option<String> {
-        Some(format!(
-            "external strategy: the command {} answered",
-            self.command
-        ))
+        // The note travels to every validator of the round, so it never carries the command
+        // of the operator: its arguments may hold a secret.
+        Some("external strategy: the command of the operator answered".to_string())
     }
 }
 
@@ -374,7 +376,8 @@ impl LlmLoopStrategy {
 /// The schema of the round, as the prompt carries it.
 ///
 /// The schema of a task is long; the prompt carries the first [`MAX_DDL_CHARS`] characters of
-/// it, so that the answer of the model stays inside the budget of the round.
+/// it, so that the answer of the model stays inside the budget of the round. A statement
+/// that does not fit is cut as well, so that the bound holds for every schema.
 fn schema_of(request: &OptimizeRequest) -> String {
     let mut schema = String::new();
     for statement in &request.ddl {
@@ -382,10 +385,24 @@ fn schema_of(request: &OptimizeRequest) -> String {
             schema.push_str("\n(the schema is truncated)\n");
             break;
         }
+        let room = MAX_DDL_CHARS - schema.len();
+        if statement.len() > room {
+            schema.push_str(cut_at(statement, room));
+            schema.push_str("\n(the schema is truncated)\n");
+            break;
+        }
         schema.push_str(statement);
         schema.push_str(";\n");
     }
     schema
+}
+
+/// The first characters of a text, cut on a boundary of a character.
+fn cut_at(text: &str, limit: usize) -> &str {
+    match text.char_indices().find(|(index, _)| *index >= limit) {
+        Some((index, _)) => &text[..index],
+        None => text,
+    }
 }
 
 /// The failure of a call to the model, as a failure of the strategy.
