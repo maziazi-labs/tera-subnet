@@ -8,11 +8,14 @@ const state = benchmarkResultsForPage();
 const task = state.status === 'ok' ? state.data.tasks[0] : undefined;
 const anchor = task?.anchor;
 const best = task?.best;
+const equivalence = best
+  ? `The rewrite was tested for equivalence on ${best.equivalent_on.param_sets} parameter sets and ${best.equivalent_on.instances} instances of the workload.`
+  : undefined;
 ---
 
 <Base
   title="Tera FinOps: lower your PostgreSQL bill without moving your data"
-  description="Tera FinOps finds the missing indexes in your PostgreSQL database and opens a pull request with the statement that fixes it. Your production data never leaves your machine."
+  description="Tera FinOps rewrites the queries of your PostgreSQL database, checks that the rewrite returns the same rows, and writes the index DDL that removes the extra reads. Your production data never leaves your machine."
 >
   <section class="grid gap-10 lg:grid-cols-2">
     <div>
@@ -20,9 +23,11 @@ const best = task?.best;
         Lower your PostgreSQL bill without moving your data
       </h1>
       <p class="mt-4 text-lg text-ink-muted">
-        Tera FinOps reads the query plans of your database, finds the indexes that are missing, and
-        opens a pull request with the statement that fixes it. The analysis runs on a copy of your
-        own workload, so your production rows stay where they are.
+        Tera FinOps reads the query plans of your database, rewrites the queries that read more
+        than they need, and checks that every rewrite returns the same rows. Next to the rewrite it
+        writes the index DDL that removes the extra reads, in a form that keeps the table writable
+        while the index is built. The analysis runs on a copy of your own workload, so your
+        production rows stay where they are.
       </p>
       <div class="mt-6 flex flex-wrap gap-3">
         <a
@@ -55,8 +60,9 @@ const best = task?.best;
         anchorBuffers={anchor?.buffers ?? 0}
         bestBuffers={best?.buffers ?? 0}
         indexDdl={(best?.indexes ?? []).join(';\n')}
+        equivalence={equivalence}
         anchorLabel="Wasteful plan"
-        bestLabel="Optimised plan"
+        bestLabel="Rewritten plan"
       />
     </div>
   </section>
@@ -79,10 +85,10 @@ const best = task?.best;
         </p>
       </li>
       <li class="rounded-block border border-border bg-surface-secondary p-5">
-        <h3 class="font-semibold">3. Open a pull request</h3>
+        <h3 class="font-semibold">3. Open a pull request (Phase 1.5)</h3>
         <p class="mt-2 text-ink-muted">
-          The optimiser writes the missing index as a reviewable statement. You decide whether it
-          lands.
+          The optimiser writes the rewrite and the index statement as a reviewable change. You
+          decide whether it lands. The pull request delivery is on the roadmap for Phase 1.5.
         </p>
       </li>
     </ol>
@@ -101,8 +107,8 @@ const best = task?.best;
       <div class="rounded-block border border-border p-5">
         <dt class="font-semibold">Who runs the query?</dt>
         <dd class="mt-2 text-ink-muted">
-          A pool of miners on the Bittensor testnet competes to find the cheapest equivalent plan.
-          Each one is scored against the same reference plan.
+          A pool of miners on the Bittensor testnet (test) competes to find the cheapest equivalent
+          plan. Each one is scored against the same reference plan.
         </dd>
       </div>
       <div class="rounded-block border border-border p-5">
