@@ -4,9 +4,9 @@ name: pipeline
 # that is skipped by path filtering stays pending forever (docs/FINDINGS.md). The `changes` job
 # computes the filters and the other jobs use job-level `if`.
 #
-# Jobs that later commits add (Dokumentasi.md section 12.5), each with the xtask check or the
-# artifact it needs:
-#   scoring-version, schema, docs-guard               CM-09, CM-03, CM-24
+# The `schema` and the `scoring-version` checks run in the `ops` job. The jobs that later commits
+# add (Dokumentasi.md section 12.5), each with the xtask check or the artifact it needs:
+#   docs-guard                                         CM-24
 #   integration                                      CM-15 (label `integration`)
 #   release-assets, images, sandbox-images           CM-22
 #   web-deploy                                       CM-25 (needs the Cloudflare secrets)
@@ -153,6 +153,8 @@ jobs:
           fetch-depth: 0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo xtask language-boundary
+      - name: The committed schemas are up to date
+        run: cargo xtask gen-schema --check
       - name: Every release gate parses
         run: |
           set -euo pipefail
@@ -164,6 +166,12 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: cargo xtask no-manual-version --base "$BASE_SHA"
+      - name: The scoring contract of a consensus path
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: cargo xtask scoring-version-check --base "$BASE_SHA" --title "$PR_TITLE"
 
   sidecar:
     name: sidecar

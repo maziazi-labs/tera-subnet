@@ -6,6 +6,7 @@ mod gates;
 mod language;
 mod protect;
 mod schema;
+mod scoring_version;
 mod version;
 
 use std::path::PathBuf;
@@ -36,11 +37,7 @@ impl Failure {
 }
 
 /// Stubs for checks that later commits implement.
-const STUBS: [(&str, &str); 3] = [
-    ("scoring-version-check", "CM-09"),
-    ("sync-docs", "CM-24"),
-    ("docs-guard", "CM-24"),
-];
+const STUBS: [(&str, &str); 2] = [("sync-docs", "CM-24"), ("docs-guard", "CM-24")];
 
 fn usage() {
     eprintln!("usage: cargo xtask <command> [options]");
@@ -49,6 +46,7 @@ fn usage() {
     eprintln!("  release-check <version> [--dry-run] [--file <path>]");
     eprintln!("  protect-tests [--check] [--lint] [--update [--record-scaffold]] [--base <ref>]");
     eprintln!("  gen-schema [--check]");
+    eprintln!("  scoring-version-check [--base <ref>] [--title <title>]");
     for (name, cm) in STUBS {
         eprintln!("  {name} [--allow-stub]   (stub until {cm})");
     }
@@ -110,6 +108,7 @@ fn main() -> ExitCode {
         "language-boundary" => language::run(),
         "release-check" => gates::run(rest),
         "gen-schema" => schema::run(rest),
+        "scoring-version-check" => scoring_version::run(rest),
         "help" | "--help" | "-h" => {
             usage();
             Ok(())

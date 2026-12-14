@@ -16,7 +16,7 @@ use crate::{Failure, git, repo_root};
 const MANIFEST: &str = "tests/protected.manifest";
 
 /// Whole files whose bytes are hashed.
-const PROTECTED_FILES: [&str; 11] = [
+const PROTECTED_FILES: [&str; 12] = [
     ".github/CODEOWNERS",
     ".github/workflows/pipeline.yml",
     ".sqlfluff",
@@ -24,6 +24,7 @@ const PROTECTED_FILES: [&str; 11] = [
     "Makefile",
     "clippy.toml",
     "deny.toml",
+    "release-gates.toml",
     "release-please-config.json",
     "rust-toolchain.toml",
     "rustfmt.toml",
@@ -116,6 +117,29 @@ fn current(root: &Path) -> (BTreeMap<String, String>, BTreeMap<String, String>) 
     (files, tables)
 }
 
+/// The names of the `spec_test!(name, { ... })` invocations of a file.
+///
+/// The macro expands to a `#[test]` function, but the call site carries the name of the test,
+/// not a `#[test]` attribute, so the scan of the attributes does not find it.
+fn spec_test_names(text: &str) -> Vec<String> {
+    const CALL: &str = "spec_test!(";
+    let mut names = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(CALL) {
+        let after = &rest[start + CALL.len()..];
+        let name: String = after
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        if !name.is_empty() {
+            names.push(name);
+        }
+        rest = after;
+    }
+    names
+}
+
 /// The `#[test]` functions of the spec-test crate, as `<file>::<name>`.
 fn test_ids(root: &Path) -> Vec<String> {
     let mut ids = Vec::new();
@@ -140,13 +164,20 @@ fn test_ids(root: &Path) -> Vec<String> {
                     .strip_prefix("fn ")
                     .and_then(|rest| rest.split('(').next())
                 {
-                    ids.push(format!("{file}::{name}"));
+                    // A metavariable is the body of the macro, not a test of its own.
+                    if !name.starts_with('$') {
+                        ids.push(format!("{file}::{name}"));
+                    }
                 }
                 marked = false;
             }
         }
+        for name in spec_test_names(&text) {
+            ids.push(format!("{file}::{name}"));
+        }
     }
     ids.sort();
+    ids.dedup();
     ids
 }
 
@@ -629,5 +660,72 @@ mod tests {
             vec!["crates/tera-spec-tests/tests/a.rs::s1_x".to_string()]
         );
         fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[test]
+    fn finds_the_spec_test_invocations() {
+        let root = std::env::temp_dir().join(format!("protect-spec-{}", std::process::id()));
+        let dir = root.join("crates/tera-spec-tests/tests");
+        fs::create_dir_all(&dir).expect("create dir");
+        fs::write(
+            dir.join("a.rs"),
+            "spec_test!(s1_one, {\n    assert!(true);\n});\n\nspec_test!(s1_two, {});\n",
+        )
+        .expect("write");
+        let ids = test_ids(&root);
+        assert_eq!(
+            ids,
+            vec![
+                "crates/tera-spec-tests/tests/a.rs::s1_one".to_string(),
+                "crates/tera-spec-tests/tests/a.rs::s1_two".to_string(),
+            ]
+        );
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[test]
+    fn the_metavariable_of_the_macro_is_no_test() {
+        let root = std::env::temp_dir().join(format!("protect-meta-{}", std::process::id()));
+        let dir = root.join("crates/tera-spec-tests/src");
+        fs::create_dir_all(&dir).expect("create dir");
+        fs::write(
+            dir.join("lib.rs"),
+            "macro_rules! spec_test {\n    ($name:ident, $body:block) => {\n        #[test]\n        fn $name() {}\n    };\n}\n",
+        )
+        .expect("write");
+        let ids = test_ids(&root);
+        assert!(ids.is_empty(), "{ids:?}");
+        fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[test]
+    fn every_invocation_of_the_spec_test_crate_is_an_id() {
+        let root = crate::repo_root();
+        let ids = test_ids(&root);
+        assert!(
+            ids.iter().all(|id| !id.contains('$')),
+            "a metavariable is not a test: {ids:?}"
+        );
+        let calls: usize = files_under(&root, "crates/tera-spec-tests")
+            .iter()
+            .filter(|file| {
+                Path::new(file)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("rs"))
+            })
+            .map(|file| {
+                read(&root, file).map_or(0, |bytes| {
+                    String::from_utf8_lossy(&bytes)
+                        .matches("spec_test!(")
+                        .count()
+                })
+            })
+            .sum();
+        assert!(calls > 0, "the spec-test crate holds invocations");
+        assert!(
+            ids.len() >= calls,
+            "every invocation is an id: {} ids, {calls} invocations",
+            ids.len()
+        );
     }
 }
