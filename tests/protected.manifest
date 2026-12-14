@@ -13,7 +13,7 @@
     "clippy.toml":
       "45b78cdac444546d03411bf607b776b2627ec5d043a255765d13cbd670a0606c",
     "crates/tera-spec-tests/Cargo.toml":
-      "53b11894156ea9cad82dc9c4c65a4575d1db5a78e1620f3e9465405e9fbe4dc1",
+      "927b5bbc734920d5959da8924f503d6d7c5f075a975317a698daf89b9999f61f",
     "crates/tera-spec-tests/README.md":
       "ad3431ca73ac9be40f591b2b752d997e91dcdd8e2586e5d343c1c11119dd1763",
     "crates/tera-spec-tests/src/corpus.rs":
@@ -31,7 +31,7 @@
     "crates/tera-spec-tests/src/scoring.rs":
       "cafc1ab92ba1d7dc8f4b20302e02298d704ffbac68253a2c4a96331594bee489",
     "crates/tera-spec-tests/tests/adversarial_sim.rs":
-      "74650b9f2b1ab26c1814ba0192a11ac39506fb2fee3449ed2c85e6f160d1caeb",
+      "659ca1915436dd2f91ded36b918b07772aa2369106e29679be512064f204eddb",
     "crates/tera-spec-tests/tests/anonymizer.rs":
       "ce43a4ec0ccdd2885ce655ac6db74ee4047aa10d0ff1546d4b916969c7b4fbfe",
     "crates/tera-spec-tests/tests/no_legacy.rs":
@@ -61,7 +61,7 @@
     "tests/golden/prng_vectors.json":
       "a80a75351e6491aebd6142f6f074d7fafa72f6fd5c41fad3dee09a94e69ca2a5",
     "tests/golden/scoring_golden.json":
-      "3218decfb06c149e38475730a2b66c68c63a0b5b265536b9469940a269c44933",
+      "7814cb8d347160d260d173942f49d91a7abbb401cffc809a3026c2dee0cfea03",
     "tests/golden/sql_attack_corpus.json":
       "d22bcfda84c8b226f2b4188beedaa3c22294321b322ec00e30615d621c5f7f28",
     "xtask/src/protect.rs":

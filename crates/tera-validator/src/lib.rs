@@ -5,6 +5,7 @@
 //! through the sidecar as well.
 
 pub mod config;
+pub mod evaluator;
 pub mod miner_client;
 pub mod round;
 pub mod weights;
