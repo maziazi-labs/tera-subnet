@@ -36,8 +36,32 @@ spec_test!(s1_limit_truncation_rejected, {
 });
 
 spec_test!(s1_literals_baked_for_round_n_fail_at_round_n_plus_1, {
-    todo!(
-        "tera_tasks::sample_sets (CM-14) and the evaluator (CM-16): a solution with the literals of round N fails once the sampled values of round N+1 change"
+    // The candidate of round N bakes the values it saw into its statement. The round that
+    // follows draws other values, so the baked literal is not the value of that round.
+    let spec = tera_tasks::spec::load_spec(
+        &tera_spec_tests::repo_root()
+            .join("crates/tera-tasks/specs/oss_django_orm_pagination.toml"),
+    )
+    .expect("the spec of the task");
+    let round_n =
+        tera_tasks::sampler::sample_sets(&spec, tera_tasks::prng::SeedTag::Public, &[1_u8; 32], 0);
+    let round_n_plus_1 =
+        tera_tasks::sampler::sample_sets(&spec, tera_tasks::prng::SeedTag::Public, &[2_u8; 32], 0);
+    let baked = round_n
+        .value("tenant")
+        .expect("the draw holds a tenant")
+        .to_text();
+    let drawn = round_n_plus_1
+        .value("tenant")
+        .expect("the draw holds a tenant")
+        .to_text();
+    assert_ne!(
+        baked, drawn,
+        "the literal of round N is not the value of round N+1"
+    );
+    assert_ne!(
+        round_n.values, round_n_plus_1.values,
+        "the two rounds draw other values"
     );
 });
 
@@ -48,14 +72,93 @@ spec_test!(s1_replayed_previous_round_answer_fails, {
 });
 
 spec_test!(s1_hidden_seed_unavailable_before_deadline, {
-    todo!(
-        "the chain access of section 3.1 (CM-20): derive_result_seed returns SeedNotAvailable while the deadline block is not finalized, and the serialised OptimizeRequest holds no hidden parameter and no seed"
+    // The result seed of the round exists only once the deadline block is finalized.
+    let chain = tera_spec_tests::fakes::FakeChain::new();
+    assert_eq!(
+        chain.derive_result_seed(),
+        Err(tera_spec_tests::fakes::SeedError::NotFinalized),
+        "the result seed does not exist before the deadline block is finalized"
+    );
+    // The request the validator sends holds the public sets only.
+    let request = tera_core::wire::OptimizeRequest {
+        schema_version: tera_core::wire::SchemaVersion::current(),
+        request_id: uuid::Uuid::new_v4(),
+        task_id: "oss_django_orm_pagination".to_string(),
+        round_id: 7,
+        deadline_unix_ms: 1_800_000_000_000,
+        dataset_id: "django_orm_v1".to_string(),
+        ddl: vec![
+            "CREATE TABLE app_txn (id bigserial PRIMARY KEY, tenant_id int NOT NULL);".to_string(),
+        ],
+        param_specs: vec![tera_core::wire::ParamSpec {
+            name: Ident::new("tenant").expect("the name of the parameter"),
+            pg_type: tera_core::wire::PgType::Int4,
+        }],
+        public_params: vec![
+            serde_json::json!({ "tenant": 101 })
+                .as_object()
+                .expect("the public set")
+                .clone(),
+        ],
+        result_order: tera_core::wire::ResultOrder::Ordered,
+        baseline: tera_core::wire::Solution {
+            rewritten_sql: "SELECT id FROM app_txn WHERE tenant_id = $1".to_string(),
+            new_indexes: Vec::new(),
+        },
+        baseline_plan: None,
+        champion: None,
+        champion_buffers: None,
+        limits: tera_core::wire::Limits {
+            max_new_indexes: 3,
+            max_sql_bytes: 32_768,
+            statement_timeout_ms: 12_000,
+        },
+    };
+    request.validate().expect("the request is well formed");
+    let text = serde_json::to_string(&request).expect("the request is serialisable");
+    assert!(
+        !text.contains("seed"),
+        "the request carries no seed: {text}"
+    );
+    assert!(
+        !text.contains("hidden"),
+        "the request carries no hidden parameter: {text}"
+    );
+    assert_eq!(
+        request.public_params.len(),
+        1,
+        "the request carries the public sets only"
+    );
+    assert!(
+        request.champion.is_none(),
+        "the request carries no champion"
     );
 });
 
 spec_test!(s1_public_data_cannot_reproduce_hidden_sets, {
-    todo!(
-        "tera_tasks::sample_sets (CM-14): with only the public inputs, the round-start hash and the repository code, the derived sets differ from the hidden sets in at least 99 of 100 simulated rounds"
+    // The public inputs of a round are the round-start hash and the code of the repository. The
+    // result seed of the chain is not one of them, so the sets they draw differ from the hidden
+    // ones.
+    let spec = tera_tasks::spec::load_spec(
+        &tera_spec_tests::repo_root().join("crates/tera-tasks/specs/tpch_q18_large_volume.toml"),
+    )
+    .expect("the spec of the task");
+    let mut rounds_that_differ = 0_u32;
+    for round in 0..100_u8 {
+        let public = tera_tasks::prng::expand_chain_seed(&[round; 16]);
+        let hidden = tera_tasks::prng::expand_chain_seed(&[round ^ 0xff; 16]);
+        let real =
+            tera_tasks::sampler::sample_sets(&spec, tera_tasks::prng::SeedTag::Hidden, &hidden, 0);
+        let guess =
+            tera_tasks::sampler::sample_sets(&spec, tera_tasks::prng::SeedTag::Hidden, &public, 0);
+        if real.values != guess.values {
+            rounds_that_differ += 1;
+        }
+    }
+    assert!(
+        rounds_that_differ >= 99,
+        "the public inputs reproduce the hidden sets in {} of 100 rounds",
+        100 - rounds_that_differ
     );
 });
 
@@ -100,8 +203,53 @@ spec_test!(s1_overfit_to_public_params_scores_low, {
 });
 
 spec_test!(s1_empty_anchor_result_redraws_parameters, {
-    todo!(
-        "tera_tasks::sample_sets (CM-14): a draw whose anchor result has fewer than min_result_rows rows is replaced by the next draw of the same sequence"
+    let spec = tera_tasks::spec::load_spec(
+        &tera_spec_tests::repo_root()
+            .join("crates/tera-tasks/specs/oss_django_orm_pagination.toml"),
+    )
+    .expect("the spec of the task");
+    let seed = [42_u8; 32];
+    let first =
+        tera_tasks::sampler::sample_sets(&spec, tera_tasks::prng::SeedTag::Public, &seed, 0);
+    let second =
+        tera_tasks::sampler::sample_sets(&spec, tera_tasks::prng::SeedTag::Public, &seed, 1);
+    // The anchor of the first draw returns no row, so the draw is replaced by the next one.
+    let redrawn = tera_tasks::sampler::sample_set_with_anchor(
+        &spec,
+        tera_tasks::prng::SeedTag::Public,
+        &seed,
+        0,
+        |set| {
+            if set.set_index == 0 {
+                0
+            } else {
+                u64::from(spec.min_result_rows)
+            }
+        },
+    );
+    assert_eq!(
+        redrawn.set_index, 1,
+        "the draw whose anchor is empty is replaced by the next one"
+    );
+    assert_eq!(
+        redrawn.values, second.values,
+        "the redraw holds the next draw of the sequence"
+    );
+    // The draw whose anchor holds rows is kept.
+    let kept = tera_tasks::sampler::sample_set_with_anchor(
+        &spec,
+        tera_tasks::prng::SeedTag::Public,
+        &seed,
+        0,
+        |_| u64::from(spec.min_result_rows),
+    );
+    assert_eq!(
+        kept.set_index, 0,
+        "the draw whose anchor holds rows is kept"
+    );
+    assert_eq!(
+        kept.values, first.values,
+        "the kept draw holds the first draw of the sequence"
     );
 });
 

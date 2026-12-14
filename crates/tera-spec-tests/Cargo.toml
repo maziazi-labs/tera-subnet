@@ -21,7 +21,11 @@ tera-scoring = { path = "../tera-scoring" }
 # The guard of the SQL (CM-12) and the types of the wire it reads.
 tera-core = { path = "../tera-core" }
 tera-sql = { path = "../tera-sql" }
+# The specs and the sampler of the tasks (CM-14).
+tera-tasks = { path = "../tera-tasks" }
 toml = "1"
+# The request of the wire carries the identifier of the request.
+uuid = { version = "1", features = ["serde", "v4"] }
 
 [lints]
 workspace = true

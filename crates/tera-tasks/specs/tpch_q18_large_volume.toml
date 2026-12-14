@@ -1,0 +1,42 @@
+# The TPC-H large volume order task (Dokumentasi.md Appendix A.2).
+#
+# The schema is the TPC-H subset that the queries of the prototype use, verified against
+# PostgreSQL 16 in `tooling/prototypes/postgres/benchmark_q18_with_date_param_check.sql`.
+
+task_id = "tpch_q18_large_volume"
+tier = "analytical"
+dataset_id = "tpch_sf_0_1"
+
+ddl = [
+  "CREATE TABLE customer (c_custkey int PRIMARY KEY, c_name varchar(25) NOT NULL);",
+  "CREATE TABLE orders (o_orderkey bigint PRIMARY KEY, o_custkey int NOT NULL, o_totalprice numeric(15,2) NOT NULL, o_orderdate date NOT NULL);",
+  "CREATE TABLE lineitem (l_orderkey bigint, l_linenumber int, l_partkey int NOT NULL, l_suppkey int NOT NULL, l_quantity numeric(15,2) NOT NULL, l_extendedprice numeric(15,2) NOT NULL, l_discount numeric(15,2) NOT NULL, PRIMARY KEY (l_orderkey, l_linenumber));",
+]
+
+query = """
+SELECT c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice, SUM(l_quantity) AS sum_qty
+FROM customer, orders, lineitem
+WHERE o_orderkey IN (SELECT l_orderkey FROM lineitem GROUP BY l_orderkey HAVING SUM(l_quantity) > $1)
+  AND o_orderdate >= $2 AND c_custkey = o_custkey AND o_orderkey = l_orderkey
+GROUP BY c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice
+ORDER BY o_totalprice DESC, o_orderdate, o_orderkey LIMIT 100;
+"""
+
+param_specs = [{ name = "qty", pg_type = "numeric" }, { name = "order_date", pg_type = "date" }]
+
+param_domains = [
+  { name = "qty", kind = "int_range", spec = { min = 250, max = 300 } },
+  { name = "order_date", kind = "date_range", spec = { start = "1992-01-01", end = "1994-12-31" } },
+]
+
+result_order = "ordered"
+columns = [
+  { kind = "text" },
+  { kind = "int" },
+  { kind = "int" },
+  { kind = "date" },
+  { kind = "numeric" },
+  { kind = "numeric" },
+]
+min_result_rows = 10
+allowed_functions = ["sum"]

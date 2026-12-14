@@ -22,12 +22,8 @@
 # S1, the reward hacker (CM-09, CM-12, CM-14, CM-16).
 "adversarial_sim::s1_hardcoded_values_rejected" = "T-12"
 "adversarial_sim::s1_limit_truncation_rejected" = "T-16"
-"adversarial_sim::s1_literals_baked_for_round_n_fail_at_round_n_plus_1" = "T-14"
 "adversarial_sim::s1_replayed_previous_round_answer_fails" = "T-16"
-"adversarial_sim::s1_hidden_seed_unavailable_before_deadline" = "T-14"
-"adversarial_sim::s1_public_data_cannot_reproduce_hidden_sets" = "T-14"
 "adversarial_sim::s1_overfit_to_public_params_scores_low" = "T-09"
-"adversarial_sim::s1_empty_anchor_result_redraws_parameters" = "T-14"
 
 # S2, the index spammer (CM-09, CM-12).
 

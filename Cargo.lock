@@ -1320,11 +1320,11 @@ dependencies = [
 
 [[package]]
 name = "tera-cli"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "tera-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "schemars",
  "serde",
@@ -1335,7 +1335,7 @@ dependencies = [
 
 [[package]]
 name = "tera-miner"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -1352,11 +1352,11 @@ dependencies = [
 
 [[package]]
 name = "tera-sandbox"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "tera-scoring"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake2",
  "libm",
@@ -1365,7 +1365,7 @@ dependencies = [
 
 [[package]]
 name = "tera-sidecar-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1378,19 +1378,21 @@ dependencies = [
 
 [[package]]
 name = "tera-spec-tests"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rusqlite",
  "serde_json",
  "tera-core",
  "tera-scoring",
  "tera-sql",
+ "tera-tasks",
  "toml",
+ "uuid",
 ]
 
 [[package]]
 name = "tera-sql"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pg_query",
  "prost",
@@ -1401,11 +1403,19 @@ dependencies = [
 
 [[package]]
 name = "tera-tasks"
-version = "0.1.0"
+version = "0.2.0"
+dependencies = [
+ "blake2",
+ "serde",
+ "serde_json",
+ "tera-core",
+ "tera-scoring",
+ "toml",
+]
 
 [[package]]
 name = "tera-validator"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -1862,7 +1872,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "schemars",
  "serde_json",
