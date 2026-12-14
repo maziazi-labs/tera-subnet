@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/maziazi-labs/tera-subnet/compare/v0.2.0...v0.3.0) (2026-12-14)
+
+
+### Features
+
+* **miner:** axum service, answer cache, strategies ([#86](https://github.com/maziazi-labs/tera-subnet/issues/86)) ([b8a7aeb](https://github.com/maziazi-labs/tera-subnet/commit/b8a7aeb5b8454ec28b8d4f6a8240c101847ffc06))
+* **sandbox:** the image recipe, the container runner, the executors, and the measurement ([#91](https://github.com/maziazi-labs/tera-subnet/issues/91)) ([090d58f](https://github.com/maziazi-labs/tera-subnet/commit/090d58f6d0a1d6105959c2782625f2e8ba62dc77))
+* **sql:** anonymizer and tera-finops CLI ([#90](https://github.com/maziazi-labs/tera-subnet/issues/90)) ([6adbd8f](https://github.com/maziazi-labs/tera-subnet/commit/6adbd8f98b965772f3e7cc55493468ed7e11e8ea))
+* **sql:** the maintainability gate ([#81](https://github.com/maziazi-labs/tera-subnet/issues/81)) ([c9a1f85](https://github.com/maziazi-labs/tera-subnet/commit/c9a1f85126e712b42753a22c1fbd2bb39282366c))
+* **tasks:** specs, parameter sampling, lock generator ([#85](https://github.com/maziazi-labs/tera-subnet/issues/85)) ([9a281e5](https://github.com/maziazi-labs/tera-subnet/commit/9a281e575268e335a5951db3965a322ab072a382))
+* **validator:** the evaluator pipeline and the equivalence ([#92](https://github.com/maziazi-labs/tera-subnet/issues/92)) ([adc1103](https://github.com/maziazi-labs/tera-subnet/commit/adc110302fef1c87829dbf52faf7c4fee30fe4bb))
+* **web:** benchmarks page, SQL diff panel, estimator ([#82](https://github.com/maziazi-labs/tera-subnet/issues/82)) ([77faa9a](https://github.com/maziazi-labs/tera-subnet/commit/77faa9a8eefc721ea86601de331e523c33081be2))
+
 ## [0.2.0](https://github.com/maziazi-labs/tera-subnet/compare/v0.1.0...v0.2.0) (2026-12-13)
 
 
