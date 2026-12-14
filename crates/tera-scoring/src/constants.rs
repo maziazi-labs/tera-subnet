@@ -80,4 +80,6 @@ pub const MAX_EVAL_PER_ROUND: usize = 16;
 ///
 /// CM-09 raised it to two with the gate, the penalties, and the raw score, so that the change
 /// of the formula reaches the validators and the owners of the subnet through the version key.
-pub const SCORING_VERSION: u64 = 2;
+/// CM-15 raised it to three with the sandbox and its measurement, which rule V-7 keeps as a
+/// path of the consensus.
+pub const SCORING_VERSION: u64 = 3;

@@ -10,7 +10,7 @@ Managed databases dominate cloud infrastructure bills through over-provisioned s
 
 ## Status (`v0.2.0`)
 
-`v0.1.0` and `v0.2.0` are tagged on `main`. Core wire contracts (`tera-core`), the five-command Bittensor SDK v11 sidecar (`sidecar/`, `tera-sidecar-client`), the pure Rust scoring engine (`tera-scoring`, `SCORING_VERSION = 2`), the `pg_query` AST guard, index rules, parameter renderer, canonical SQL hash, and plan-shape hash (`tera-sql`), the Astro + Starlight web portal scaffold and `/network` page (`web/`), and the validator/miner walking skeleton (`tera-validator`, `tera-miner`) are merged.
+`v0.1.0` and `v0.2.0` are tagged on `main`. Core wire contracts (`tera-core`), the five-command Bittensor SDK v11 sidecar (`sidecar/`, `tera-sidecar-client`), the pure Rust scoring engine (`tera-scoring`, `SCORING_VERSION = 3`), the `pg_query` AST guard, index rules, parameter renderer, canonical SQL hash, and plan-shape hash (`tera-sql`), the Astro + Starlight web portal scaffold and `/network` page (`web/`), and the validator/miner walking skeleton (`tera-validator`, `tera-miner`) are merged.
 
 Active work toward `v0.3.0` through `v1.0.0`: task registry and deterministic sampler (`tera-tasks`, `#14`), disposable PostgreSQL 16 Docker sandbox (`tera-sandbox`, `#15`), full equivalence evaluator (`#16`), local SQL anonymizer and `tera-finops` CLI (`#17`), maintainability gate (`#18`), miner answer cache and diverse LLM solver strategies (`#19`), full multi-miner round runner and weight setter hardening (`#20`, `#21`), release packaging and live Bittensor testnet (`test`) soak (`#22`, `#28`, `#32`), and the three-arm empirical benchmark harness (`#23`).
 

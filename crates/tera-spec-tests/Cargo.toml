@@ -9,6 +9,14 @@ repository.workspace = true
 publish = false
 readme = "README.md"
 
+[features]
+# The tests of the container need a Docker daemon and an image of PostgreSQL 16. The feature
+# turns them on; the variable PGFINOPS_REQUIRE_DOCKER does the same at the run time, so that
+# the protected tests of this crate need no `cfg` attribute.
+integration = []
+# The tests of a live round need a chain and a sidecar.
+live = []
+
 [dependencies]
 # The default features of rusqlite pull hashlink, hashbrown, and foldhash, and foldhash
 # carries the Zlib licence, which `deny.toml` does not allow. The executor double needs
@@ -32,8 +40,10 @@ uuid = { version = "1", features = ["serde", "v4"] }
 # down drives the real service, so no Python and no chain are needed.
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 tera-miner = { path = "../tera-miner" }
+# The sandbox of the container (CM-15) and the runtime of the tests that need it.
+tera-sandbox = { path = "../tera-sandbox" }
 tera-sidecar-client = { path = "../tera-sidecar-client" }
-tokio = { version = "1.54", features = ["net", "rt", "time"] }
+tokio = { version = "1.54", features = ["macros", "net", "rt", "rt-multi-thread", "time"] }
 tower = { version = "0.5", features = ["util"] }
 
 [lints]

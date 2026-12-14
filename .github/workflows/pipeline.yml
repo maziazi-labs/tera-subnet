@@ -92,6 +92,7 @@ jobs:
             rust:
               - 'crates/**'
               - 'xtask/**'
+              - 'deploy/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -142,6 +143,31 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo deny check
       - run: cargo nextest run --workspace
+
+  # The tests of the sandbox need a container of PostgreSQL 16 (CM-15). The job runs on a
+  # pull request with the label `integration`, because the image is built for every family
+  # and the build takes a minute.
+  integration:
+    name: integration
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && contains(github.event.pull_request.labels.*.name, 'integration')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
+        with:
+          tool: cargo-nextest
+      - name: The image of the sandbox
+        run: docker build -t tera-sandbox-test:local -f deploy/sandbox/Dockerfile.template deploy/
+      - name: The tests of the container
+        env:
+          PGFIN_SANDBOX_IMAGE: tera-sandbox-test:local
+          PGFINOPS_REQUIRE_DOCKER: "1"
+        run: |
+          cargo nextest run -p tera-sandbox -p tera-spec-tests --features integration \
+            -E 'test(/s5_(guard_bypass|memory|container_has_no_network|builder)/) + test(/executor_parity/)'
 
   ops:
     name: ops
@@ -267,7 +293,7 @@ jobs:
   ci-gate:
     name: ci gate
     if: always()
-    needs: [secrets, title, changes, rust, ops, protected, sidecar, web]
+    needs: [secrets, title, changes, rust, ops, protected, sidecar, web, integration]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
