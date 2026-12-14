@@ -39,7 +39,6 @@
 "adversarial_sim::s5_redirect_not_followed" = "T-20"
 "adversarial_sim::s5_failure_attribution" = "T-15"
 "adversarial_sim::s5_builder_statement_timeout" = "T-12"
-"adversarial_sim::s5_sidecar_down_fails_closed" = "T-19"
 
 # S6, the weight-copying validator (CM-09, CM-11, CM-21).
 "adversarial_sim::s6_weight_setter_uses_setweights_through_sidecar" = "T-21"

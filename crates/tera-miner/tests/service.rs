@@ -4,7 +4,7 @@
 //! chain are needed.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -167,6 +167,39 @@ fn app(sidecar: Arc<TestSidecar>) -> axum::Router {
     let strategy: Arc<dyn OptimizerStrategy> = Arc::new(EchoStrategy);
     let state = MinerState::new(sidecar, strategy, 1, 0);
     router(state)
+}
+
+/// An app whose strategy counts how many times it was asked, and answers with its own note.
+fn app_with(strategy: Arc<dyn OptimizerStrategy>, sidecar: Arc<TestSidecar>) -> axum::Router {
+    let state = MinerState::new(sidecar, strategy, 1, 0);
+    router(state)
+}
+
+/// A strategy that counts the calls and answers with a solution of its own.
+struct CountingStrategy {
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl OptimizerStrategy for CountingStrategy {
+    async fn propose(
+        &self,
+        _request: &tera_core::wire::OptimizeRequest,
+    ) -> Result<tera_core::wire::Solution, tera_miner::strategy::StrategyError> {
+        let number = self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(tera_core::wire::Solution {
+            rewritten_sql: format!("SELECT 'answer {number}'"),
+            new_indexes: Vec::new(),
+        })
+    }
+
+    fn note(
+        &self,
+        _request: &tera_core::wire::OptimizeRequest,
+        _solution: &tera_core::wire::Solution,
+    ) -> Option<String> {
+        Some("counting strategy: the answer is counted".to_string())
+    }
 }
 
 fn post(body: &Value) -> Request<Body> {
@@ -386,4 +419,112 @@ async fn the_rate_limit_stops_the_caller() {
     let body = body_of(response).await;
     assert_eq!(body["error"]["code"], "RATE_LIMITED");
     assert_eq!(body["error"]["retryable"], true);
+}
+
+#[tokio::test]
+async fn the_notes_come_from_the_strategy() {
+    let sidecar = Arc::new(TestSidecar::new(CALLER, true));
+    let strategy = Arc::new(CountingStrategy {
+        calls: AtomicUsize::new(0),
+    });
+    let app = app_with(strategy, sidecar);
+
+    let response = app
+        .oneshot(post(&valid_request()))
+        .await
+        .expect("the router answers");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = body_of(response).await;
+    assert_eq!(body["notes"], "counting strategy: the answer is counted");
+    assert_eq!(body["solution"]["rewritten_sql"], "SELECT 'answer 0'");
+}
+
+#[tokio::test]
+async fn the_validators_of_a_round_get_the_same_answer() {
+    let sidecar = Arc::new(TestSidecar::new(CALLER, true));
+    let strategy = Arc::new(CountingStrategy {
+        calls: AtomicUsize::new(0),
+    });
+    let app = app_with(Arc::clone(&strategy) as Arc<dyn OptimizerStrategy>, sidecar);
+
+    let first = app
+        .clone()
+        .oneshot(post(&valid_request()))
+        .await
+        .expect("the router answers");
+    let second = app
+        .oneshot(post(&valid_request()))
+        .await
+        .expect("the router answers");
+
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(second.status(), StatusCode::OK);
+    let first = body_of(first).await;
+    let second = body_of(second).await;
+    assert_eq!(first["solution"], second["solution"]);
+    assert_eq!(strategy.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_unparsable_body_carries_the_request_id_of_the_header() {
+    let sidecar = Arc::new(TestSidecar::new(CALLER, true));
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/optimize")
+        .header("content-type", "application/json")
+        .body(Body::from("{not json"))
+        .expect("the request builds");
+    let response = app(sidecar)
+        .oneshot(request)
+        .await
+        .expect("the router answers");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let identifier = response
+        .headers()
+        .get(REQUEST_ID_HEADER)
+        .expect("the response carries the identifier")
+        .to_str()
+        .expect("the identifier is text")
+        .to_string();
+    let body = body_of(response).await;
+    assert_eq!(body["error"]["request_id"], identifier);
+}
+
+#[tokio::test]
+async fn the_schema_version_is_checked_before_the_schema() {
+    // The body carries a schema version the miner does not accept, and it breaks the
+    // schema as well: the schema version is the first refusal (section 5.1).
+    let sidecar = Arc::new(TestSidecar::new(CALLER, true));
+    let mut request = valid_request();
+    request["schema_version"] = json!("2");
+    request["public_params"] = json!([]);
+    let response = app(sidecar)
+        .oneshot(post(&request))
+        .await
+        .expect("the router answers");
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let body = body_of(response).await;
+    assert_eq!(body["error"]["code"], "SCHEMA_VERSION_UNSUPPORTED");
+}
+
+#[tokio::test]
+async fn the_envelope_of_a_broken_schema_carries_the_identifier_of_the_body() {
+    let sidecar = Arc::new(TestSidecar::new(CALLER, true));
+    let mut request = valid_request();
+    request["public_params"] = json!([]);
+    let response = app(sidecar)
+        .oneshot(post(&request))
+        .await
+        .expect("the router answers");
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let body = body_of(response).await;
+    assert_eq!(body["error"]["code"], "SCHEMA_INVALID");
+    assert_eq!(
+        body["error"]["request_id"],
+        "00000000-0000-4000-8000-000000000001"
+    );
 }

@@ -1362,9 +1362,85 @@ spec_test!(s5_builder_statement_timeout, {
 });
 
 spec_test!(s5_sidecar_down_fails_closed, {
-    todo!(
-        "the miner service of section 6.6 (CM-19): with the sidecar unreachable the miner answers 503 SIDECAR_UNAVAILABLE and never accepts an unauthenticated request"
-    );
+    use std::sync::Arc;
+
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use tera_miner::service::{MinerState, router};
+    use tera_miner::strategy::{EchoStrategy, OptimizerStrategy};
+    use tera_sidecar_client::{Sidecar, UdsSidecar};
+    use tower::ServiceExt;
+
+    // The socket of a sidecar that is not running: the miner cannot read the chain.
+    let socket_path = std::env::temp_dir().join(format!(
+        "tera-spec-sidecar-down-{}.sock",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&socket_path);
+
+    let sidecar: Arc<dyn Sidecar> = Arc::new(UdsSidecar::new(socket_path));
+    let strategy: Arc<dyn OptimizerStrategy> = Arc::new(EchoStrategy);
+    let state = MinerState::new(sidecar, strategy, 1, 0);
+    let app = router(state);
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("the runtime starts");
+
+    // A request of the round, with and without the headers of a signature that nobody can check.
+    let body = serde_json::json!({
+        "schema_version": "1",
+        "request_id": "00000000-0000-4000-8000-000000000019",
+        "task_id": "tpch_q09_profit_measure",
+        "round_id": 12,
+        "deadline_unix_ms": 1_767_225_600_000_u64,
+        "dataset_id": "skeleton",
+        "ddl": ["CREATE TABLE t (a int8);"],
+        "param_specs": [{"name": "limit", "pg_type": "int8"}],
+        "public_params": [{"limit": 10}],
+        "result_order": "ordered",
+        "baseline": {"rewritten_sql": "SELECT a FROM t LIMIT $1"},
+        "limits": {
+            "max_new_indexes": 3,
+            "max_sql_bytes": 200_000,
+            "statement_timeout_ms": 5000
+        }
+    });
+
+    let request = |headers: Vec<(&'static str, &'static str)>| {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri("/v1/optimize")
+            .header("content-type", "application/json");
+        for (name, value) in headers {
+            builder = builder.header(name, value);
+        }
+        builder
+            .body(Body::from(body.to_string()))
+            .expect("the request builds")
+    };
+
+    // The miner fails closed: the request is refused, and no solution comes back.
+    for headers in [
+        Vec::new(),
+        vec![(
+            "btauth-recipient",
+            "5FingerHotkey1111111111111111111111111111",
+        )],
+    ] {
+        let response = runtime
+            .block_on(app.clone().oneshot(request(headers)))
+            .expect("the router answers");
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let bytes = runtime
+            .block_on(axum::body::to_bytes(response.into_body(), 1024 * 1024))
+            .expect("the body reads");
+        let envelope: serde_json::Value = serde_json::from_slice(&bytes).expect("the body is JSON");
+        assert_eq!(envelope["error"]["code"], "SIDECAR_UNAVAILABLE");
+        assert_eq!(envelope["error"]["retryable"], true);
+        assert!(envelope.get("solution").is_none());
+    }
 });
 
 // S6: the weight-copying validator. The validator copies the weights of the round

@@ -2,12 +2,17 @@
 
 The socket lives in a directory of mode 0700 and has mode 0600. One request is in flight
 per connection: the server reads one line, answers it, and closes the connection.
+
+Every connection is answered by its own thread, so that the pool of the client
+(`UdsSidecar`) never waits behind a connection it keeps open. The handler is called under
+one lock, because it shares the wallet, the chain, and the nonce store of the verifier.
 """
 
 from __future__ import annotations
 
 import os
 import socket
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -36,6 +41,10 @@ class Server:
         """The handler of one command."""
         self._server: socket.socket | None = None
         """The listening socket, once the server is bound."""
+        self._lock = threading.Lock()
+        """The lock of the handler: the wallet, the chain, and the nonce store are shared."""
+        self._workers: list[threading.Thread] = []
+        """The threads of the connections that are still open."""
 
     def bind(self) -> socket.socket:
         """Create the socket and listen on it."""
@@ -57,8 +66,7 @@ class Server:
         try:
             while True:
                 connection, _ = server.accept()
-                with connection:
-                    self._handle(connection)
+                self._start(connection)
         finally:
             server.close()
             if self._socket_path.exists():
@@ -69,6 +77,18 @@ class Server:
         if self._server is None:
             raise RuntimeError("the server is not bound")
         connection, _ = self._server.accept()
+        with connection:
+            self._handle(connection)
+
+    def _start(self, connection: socket.socket) -> None:
+        """Answer one connection in its own thread."""
+        worker = threading.Thread(target=self._serve, args=(connection,), daemon=True)
+        self._workers = [worker for worker in self._workers if worker.is_alive()]
+        self._workers.append(worker)
+        worker.start()
+
+    def _serve(self, connection: socket.socket) -> None:
+        """Answer the requests of one connection, one at a time."""
         with connection:
             self._handle(connection)
 
@@ -84,7 +104,8 @@ class Server:
                 except ProtocolError as error:
                     connection.sendall(encode_error(0, Error("BAD_REQUEST", str(error))))
                     return
-                result, failure = self._handler(request.cmd, request.args)
+                with self._lock:
+                    result, failure = self._handler(request.cmd, request.args)
                 if failure is None:
                     connection.sendall(encode_result(request.id, result))
                 else:

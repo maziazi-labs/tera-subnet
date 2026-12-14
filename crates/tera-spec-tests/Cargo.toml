@@ -27,5 +27,14 @@ toml = "1"
 # The request of the wire carries the identifier of the request.
 uuid = { version = "1", features = ["serde", "v4"] }
 
+[dev-dependencies]
+# The router of the miner and the client of the sidecar: the spec test of the sidecar that is
+# down drives the real service, so no Python and no chain are needed.
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+tera-miner = { path = "../tera-miner" }
+tera-sidecar-client = { path = "../tera-sidecar-client" }
+tokio = { version = "1.54", features = ["net", "rt", "time"] }
+tower = { version = "0.5", features = ["util"] }
+
 [lints]
 workspace = true
