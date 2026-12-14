@@ -23,6 +23,7 @@ use tera_core::error::ErrorCode;
 use tera_core::wire::{OptimizeRequest, OptimizeResponse, SCHEMA_VERSION, SchemaVersion};
 use tera_sidecar_client::{AuthError, ChainSnapshot, Sidecar, SyncRequest, allow_caller};
 
+use crate::cache::{Answer, AnswerCache, CacheKey};
 use crate::error::ApiError;
 use crate::strategy::OptimizerStrategy;
 
@@ -60,6 +61,8 @@ pub struct MinerState {
     concurrency: Arc<tokio::sync::Semaphore>,
     /// The metagraph snapshot the caller policy uses.
     snapshot: Arc<tokio::sync::Mutex<Option<(ChainSnapshot, Instant)>>>,
+    /// The answers of the rounds, so that every validator of a round gets the same answer.
+    cache: Arc<AnswerCache>,
 }
 
 impl MinerState {
@@ -84,6 +87,7 @@ impl MinerState {
             )),
             concurrency: Arc::new(tokio::sync::Semaphore::new(MINER_MAX_CONCURRENCY)),
             snapshot: Arc::new(tokio::sync::Mutex::new(None)),
+            cache: Arc::new(AnswerCache::new()),
         }
     }
 
@@ -318,35 +322,70 @@ async fn optimize(
         .try_acquire()
         .map_err(|_| ApiError::busy().with_request_id(request_id.to_string()))?;
 
-    let request: OptimizeRequest =
-        serde_json::from_slice(&body).map_err(|error| ApiError::bad_request(error.to_string()))?;
+    // The order of the checks of section 5.1: the body is parsed as JSON, the schema version
+    // is read from the raw body, and only then the body is read as an OptimizeRequest.
+    let raw: Value = serde_json::from_slice(&body).map_err(|error| {
+        ApiError::bad_request(error.to_string()).with_request_id(request_id.to_string())
+    })?;
 
-    if request.schema_version.as_str() != SCHEMA_VERSION {
+    // The identifier of the body, when it carries one; the envelope of section 5.1 uses it.
+    let identifier = raw
+        .get("request_id")
+        .and_then(Value::as_str)
+        .and_then(|text| uuid::Uuid::parse_str(text).ok())
+        .unwrap_or(request_id);
+
+    if let Some(version) = raw.get("schema_version").and_then(Value::as_str)
+        && version != SCHEMA_VERSION
+    {
         return Err(
-            ApiError::schema_version_unsupported(request.schema_version.as_str())
-                .with_request_id(request.request_id.to_string()),
+            ApiError::schema_version_unsupported(version).with_request_id(identifier.to_string())
         );
     }
 
-    request.validate().map_err(|error| {
-        ApiError::schema_invalid(vec![error.to_string()])
-            .with_request_id(request.request_id.to_string())
+    let request: OptimizeRequest = serde_json::from_value(raw).map_err(|error| {
+        ApiError::schema_invalid(vec![error.to_string()]).with_request_id(identifier.to_string())
     })?;
 
-    let solution = state.strategy.propose(&request).await.map_err(|error| {
-        ApiError::internal(error.to_string()).with_request_id(request.request_id.to_string())
+    request.validate().map_err(|error| {
+        ApiError::schema_invalid(vec![error.to_string()]).with_request_id(identifier.to_string())
     })?;
+
+    let key = CacheKey {
+        task_id: request.task_id.clone(),
+        round_id: request.round_id,
+    };
+    let request_id = request.request_id;
+    let task_id = request.task_id.clone();
+    let round_id = request.round_id;
+    let request = Arc::new(request);
+    let strategy = Arc::clone(&state.strategy);
+    let answer = state
+        .cache
+        .get_or_compute(key, move || {
+            let request = Arc::clone(&request);
+            let strategy = Arc::clone(&strategy);
+            Box::pin(async move {
+                let solution = strategy.propose(request.as_ref()).await?;
+                let note = strategy.note(request.as_ref(), &solution);
+                Ok(Answer { solution, note })
+            })
+        })
+        .await
+        .map_err(|error| {
+            ApiError::internal(error.to_string()).with_request_id(request_id.to_string())
+        })?;
 
     let response = OptimizeResponse {
         schema_version: SchemaVersion::current(),
-        request_id: request.request_id,
-        task_id: request.task_id.clone(),
-        round_id: request.round_id,
-        solution,
-        notes: Some("echo strategy: the baseline comes back unchanged".to_string()),
+        request_id,
+        task_id,
+        round_id,
+        solution: answer.solution,
+        notes: answer.note,
     };
     response.validate().map_err(|error| {
-        ApiError::internal(error.to_string()).with_request_id(request.request_id.to_string())
+        ApiError::internal(error.to_string()).with_request_id(request_id.to_string())
     })?;
 
     Ok(Json(response).into_response())
