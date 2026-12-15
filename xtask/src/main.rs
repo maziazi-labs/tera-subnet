@@ -2,6 +2,7 @@
 //!
 //! Specification: Dokumentasi.md section 12. Work lane: `lane:ops`. Built by CM-02.
 
+mod docs;
 mod gates;
 mod language;
 mod protect;
@@ -36,9 +37,6 @@ impl Failure {
     }
 }
 
-/// Stubs for checks that later commits implement.
-const STUBS: [(&str, &str); 2] = [("sync-docs", "CM-24"), ("docs-guard", "CM-24")];
-
 fn usage() {
     eprintln!("usage: cargo xtask <command> [options]");
     eprintln!("  no-manual-version --base <ref> [--allow-release-bot]");
@@ -47,9 +45,8 @@ fn usage() {
     eprintln!("  protect-tests [--check] [--lint] [--update [--record-scaffold]] [--base <ref>]");
     eprintln!("  gen-schema [--check]");
     eprintln!("  scoring-version-check [--base <ref>] [--title <title>]");
-    for (name, cm) in STUBS {
-        eprintln!("  {name} [--allow-stub]   (stub until {cm})");
-    }
+    eprintln!("  sync-docs [--check]");
+    eprintln!("  docs-guard [--base <ref>] [--docs-not-needed]");
 }
 
 /// Root of the git working tree, or the current directory outside git.
@@ -85,17 +82,6 @@ pub fn git(args: &[&str]) -> Result<String, Failure> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-fn stub(name: &str, cm: &str, args: &[String]) -> Result<(), Failure> {
-    if args.iter().any(|a| a == "--allow-stub") {
-        println!("{name}: stub, implemented by {cm}; allowed by --allow-stub");
-        return Ok(());
-    }
-    Err(Failure {
-        message: format!("{name}: not implemented yet, built by {cm}"),
-        code: 3,
-    })
-}
-
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((command, rest)) = args.split_first() else {
@@ -109,14 +95,13 @@ fn main() -> ExitCode {
         "release-check" => gates::run(rest),
         "gen-schema" => schema::run(rest),
         "scoring-version-check" => scoring_version::run(rest),
+        "sync-docs" => docs::sync_docs(rest),
+        "docs-guard" => docs::docs_guard(rest),
         "help" | "--help" | "-h" => {
             usage();
             Ok(())
         }
-        other => match STUBS.iter().find(|(name, _)| *name == other) {
-            Some((name, cm)) => stub(name, cm, rest),
-            None => Err(Failure::usage(format!("unknown command: {other}"))),
-        },
+        other => Err(Failure::usage(format!("unknown command: {other}"))),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

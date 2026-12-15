@@ -3,13 +3,13 @@
     ".github/CODEOWNERS":
       "5bda1e5c3e21bcfba53a60eb73f9094062b884cd733ce2f19878f70782e62e2e",
     ".github/workflows/pipeline.yml":
-      "9b6719f03fd5ac202cfefd9cd5faf6e93c9d3aacf44ec4aee229847c122e59a3",
+      "2ad6c8fcab571edf597e8bc574731c45cd82478d136ab2fd55238e962637856b",
     ".sqlfluff":
       "8aa917dc4d4d4c0be6ed1447d318dee9427dfde7e3316ecb71ca4d2f22a20f86",
     "CONTRIBUTING.md":
       "5ca0b4384b881ecefb6b50b87be93c1d8b0e1113a7b43dc1cb7e353474f480dc",
     "Makefile":
-      "81bc819f4370303d4ac13dc9d4354a4d391db97d8e7cd2d107efda73547d3bee",
+      "ae7a46111a649a32680c06434369dba80e9359ad93435df7c87367550728ced5",
     "clippy.toml":
       "45b78cdac444546d03411bf607b776b2627ec5d043a255765d13cbd670a0606c",
     "crates/tera-spec-tests/Cargo.toml":

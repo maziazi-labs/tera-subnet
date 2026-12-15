@@ -4,9 +4,10 @@ name: pipeline
 # that is skipped by path filtering stays pending forever (docs/FINDINGS.md). The `changes` job
 # computes the filters and the other jobs use job-level `if`.
 #
-# The `schema` and the `scoring-version` checks run in the `ops` job. The jobs that later commits
-# add (Dokumentasi.md section 12.5), each with the xtask check or the artifact it needs:
-#   docs-guard                                         CM-24
+# The `schema` and the `scoring-version` checks run in the `ops` job. The `docs-guard` job holds
+# the check that the documentation of the repository travels with the code (V-10). The jobs that
+# later commits add (Dokumentasi.md section 12.5), each with the xtask check or the artifact it
+# needs:
 #   integration                                      CM-15 (label `integration`)
 #   release-assets, images, sandbox-images           CM-22
 #   web-deploy                                       CM-25 (needs the Cloudflare secrets)
@@ -83,6 +84,7 @@ jobs:
       rust: ${{ steps.lanes.outputs.rust }}
       sidecar: ${{ steps.lanes.outputs.sidecar }}
       web: ${{ steps.lanes.outputs.web }}
+      docs: ${{ steps.lanes.outputs.docs }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
@@ -106,6 +108,12 @@ jobs:
               - 'web/**'
               - 'docs/**'
               - 'benchmarks/*.json'
+            docs:
+              - 'docs/**'
+              - 'web/**'
+              - 'crates/tera-cli/src/**'
+              - 'crates/tera-scoring/src/**'
+              - 'crates/tera-core/src/wire.rs'
       # A lane runs only when it has something to build: sidecar/ and web/ are placeholders
       # until CM-04 and CM-25 add their manifests.
       - name: Lanes that have a manifest
@@ -114,12 +122,14 @@ jobs:
           RUST: ${{ steps.filter.outputs.rust }}
           SIDECAR: ${{ steps.filter.outputs.sidecar }}
           WEB: ${{ steps.filter.outputs.web }}
+          DOCS: ${{ steps.filter.outputs.docs }}
         run: |
           set -euo pipefail
           {
             echo "rust=${RUST}"
             if [ "${SIDECAR}" = "true" ] && [ -f sidecar/pyproject.toml ]; then echo "sidecar=true"; else echo "sidecar=false"; fi
             if [ "${WEB}" = "true" ] && [ -f web/package.json ]; then echo "web=true"; else echo "web=false"; fi
+            echo "docs=${DOCS}"
           } >> "$GITHUB_OUTPUT"
 
   rust:
@@ -198,6 +208,37 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: cargo xtask scoring-version-check --base "$BASE_SHA" --title "$PR_TITLE"
+
+  # The documentation of the repository travels with the code (Dokumentasi.md section 12.7, V-10).
+  # The job checks that the generated reference pages are up to date and that a change of a path
+  # whose documentation must travel with it carries a change of `docs/`. The label
+  # `docs-not-needed` waives the second rule, and the job turns the label into the flag.
+  docs-guard:
+    name: docs-guard
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: The label that waives the rule of the documentation
+        id: waiver
+        if: github.event_name == 'pull_request'
+        run: echo "flag=${{ contains(github.event.pull_request.labels.*.name, 'docs-not-needed') && '--docs-not-needed' || '' }}" >> "$GITHUB_OUTPUT"
+      - name: The generated reference pages are up to date
+        run: cargo xtask sync-docs --check
+      - name: The documentation travels with the code
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          WAIVER: ${{ steps.waiver.outputs.flag }}
+        run: cargo xtask docs-guard --base "$BASE_SHA" $WAIVER
+      - name: The documentation travels with the code
+        if: github.event_name != 'pull_request'
+        run: cargo xtask docs-guard --base origin/main
 
   sidecar:
     name: sidecar
@@ -293,7 +334,7 @@ jobs:
   ci-gate:
     name: ci gate
     if: always()
-    needs: [secrets, title, changes, rust, ops, protected, sidecar, web, integration]
+    needs: [secrets, title, changes, rust, ops, protected, sidecar, web, integration, docs-guard]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

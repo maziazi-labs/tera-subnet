@@ -10,19 +10,29 @@ pub const W_R: f64 = 0.75;
 /// The weight of the planner cost in the raw score.
 pub const W_C: f64 = 0.25;
 
-/// The scale factor of the improvement term.
+/// The decay factor of the index-size term of the raw score.
+///
+/// The section 7.2 gives the term as `exp(-X_K * max(0, index_ratio - X_THRESHOLD))`,
+/// so a ratio under `X_THRESHOLD` is free and every further unit of ratio costs.
 pub const X_K: f64 = 0.5;
 
-/// The improvement below which the deduplication does not apply.
+/// The index ratio below which the index-size term of the raw score is one.
+///
+/// The section 7.2 gives the term as `exp(-X_K * max(0, index_ratio - X_THRESHOLD))`.
 pub const X_THRESHOLD: f64 = 0.25;
 
 /// The hard cap of the size of the new indexes over the size of the base table.
 pub const INDEX_RATIO_HARD: f64 = 1.0;
 
-/// The scale factor of the penalty term.
+/// The decay factor of the node-count term of the raw score.
+///
+/// The section 7.2 gives the term as `exp(-P_K * max(0, L/L0 - P_THRESHOLD))`.
 pub const P_K: f64 = 0.25;
 
-/// The penalty above which the penalty term is one.
+/// The node-count ratio below which the node-count term of the raw score is one.
+///
+/// The section 7.2 gives the term as `exp(-P_K * max(0, L/L0 - P_THRESHOLD))`, so a
+/// candidate with at most three times the node count of the anchor pays nothing.
 pub const P_THRESHOLD: f64 = 3.0;
 
 /// The most new indexes one answer may add.
@@ -31,7 +41,10 @@ pub const MAX_NEW_INDEXES: usize = 3;
 /// The base of the deduplication factor.
 pub const DUP_BASE: f64 = 0.1;
 
-/// The share of the answers that the top fraction holds.
+/// The least score of a miner that takes part in the update of a tier.
+///
+/// The section 7.6 calls a miner eligible when `s_i > THETA`; a miner below the
+/// threshold is not eligible and does not enter the weight vector of the tier.
 pub const THETA: f64 = 0.05;
 
 /// The share of the best answers the top fraction holds.
@@ -40,7 +53,10 @@ pub const TOP_FRACTION: f64 = 0.15;
 /// The factor of the exponential term.
 pub const GAMMA: f64 = 2.0;
 
-/// The weight of the previous round in the exponential moving average.
+/// The weight of the new value in the exponential moving average of a tier.
+///
+/// The section 7.6 gives the update as `W <- (1 - ETA) * W + ETA * w`, so `ETA` is
+/// the share of the fresh weight of the round and `1 - ETA` the share of the old one.
 pub const ETA: f64 = 0.2;
 
 /// The weight of every tier.

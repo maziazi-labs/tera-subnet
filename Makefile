@@ -9,7 +9,9 @@ BASE ?= origin/main
 
 # xtask checks that `verify` runs. Later commits append their check here:
 # protect-tests (CM-02 and CM-08), gen-schema (CM-03), scoring-version-check (CM-09), sync-docs (CM-24).
-XTASK_CHECKS ?= language-boundary gen-schema scoring-version-check
+# A check that carries a flag writes the flag after an `=`, so the entry `sync-docs=--check`
+# runs `cargo xtask sync-docs --check`.
+XTASK_CHECKS ?= language-boundary gen-schema scoring-version-check sync-docs=--check
 
 .PHONY: help
 help: ## list the targets
@@ -21,12 +23,20 @@ verify: ## fmt, clippy, deny, tests, xtask checks (no Docker, no web)
 	$(CARGO) clippy --workspace --all-targets -- -D warnings
 	$(CARGO) deny check
 	$(CARGO) nextest run --workspace
-	@for check in $(XTASK_CHECKS); do $(CARGO) xtask $$check || exit 1; done
+	@for entry in $(XTASK_CHECKS); do \
+		check=$${entry%%=*}; \
+		case "$$entry" in \
+			*=*) $(CARGO) xtask $$check $${entry#*=} || exit 1 ;; \
+			*) $(CARGO) xtask $$check || exit 1 ;; \
+		esac; \
+	done
 	$(CARGO) xtask protect-tests --check --lint
 	@if git rev-parse --verify --quiet $(BASE) >/dev/null; then \
 		$(CARGO) xtask no-manual-version --base $(BASE); \
+		$(CARGO) xtask docs-guard --base $(BASE); \
 	else \
 		echo "no-manual-version: $(BASE) does not exist yet, skipped"; \
+		echo "docs-guard: $(BASE) does not exist yet, skipped"; \
 	fi
 	@$(MAKE) --no-print-directory gates
 

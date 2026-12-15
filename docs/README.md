@@ -11,7 +11,9 @@ Source of the public documentation site (`web/`, Astro with Starlight) and the t
 | `incentive-mechanism/` | Full public documentation of the deterministic scoring kernel: raw score and penalties (`scoring.md`), Sybil deduplication (`dedup.md`), and tiering, moving average, weight vector, and champion reference (`tiers-and-champion.md`). | Live (`v0.2.0`) |
 | `reference/wire.schema.json` | Generated JSON Schemas of the wire types of `Dokumentasi.md` section 5.3 (`cargo xtask gen-schema`). | Live |
 | `reference/sidecar-protocol.schema.json` | JSON Schema of the five-command Unix-socket sidecar protocol. | Live |
+| `index.md` | The landing page of the documentation of the portal. | Added by CM-24 (`#24`) |
 | `getting-started/`, `architecture/`, `operators/`, `whitepaper/` | Public portal pages, including the multi-wedge FinOps roadmap (PostgreSQL 16 -> Python 3.12 -> Rust/`PyO3`). | Added by CM-24 (`#24`) |
-| `reference/cli.md`, `reference/results.schema.json` | Generated CLI help output and three-arm empirical results schema. | Added by CM-23 (`#23`) and CM-24 (`#24`) |
+| `reference/cli.md` | The generated help of `tera-finops` (`cargo xtask sync-docs`). | Added by CM-24 (`#24`) |
+| `reference/results.schema.json` | The schema of the three-arm empirical results file. | Added by CM-23 (`#23`) |
 
 Rules for text under `docs/` and `web/`: English with US spelling, plain direct sentences, no em dash character, say "Bittensor testnet (`test`)", and include none of the phrases listed in `CONTRIBUTING.md` under "Writing". CI scans for them on every web and docs change.

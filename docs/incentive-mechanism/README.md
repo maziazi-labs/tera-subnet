@@ -1,3 +1,8 @@
+---
+title: The incentive mechanism
+description: "How the answer of a miner is verified, how the measured saving becomes a score, and how the scores become the weights of the subnet."
+---
+
 # The incentive mechanism
 
 The pages of the incentive mechanism of `tera-subnet`: how miner output is verified deterministically, how measured resource reduction becomes a score, how Sybil copies are deduplicated, and how scores become on-chain Bittensor weights.

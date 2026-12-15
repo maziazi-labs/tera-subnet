@@ -1,6 +1,19 @@
+---
+title: Findings
+description: "Dated findings about the CI, the Bittensor SDK, the sandbox, the toolchain, and the audits of the repository."
+---
+
 # Findings
 
 Every finding about CI/CD, the Bittensor SDK, the sandbox, the toolchain, or codebase-vs-spec drift is written here on the day it is found, with the evidence and the date, so that it is not debugged twice. Newest first. Format: date, area, finding, evidence, consequence.
+
+## 2026-12-16 (CM-24 reference pages, whitepaper source, and the `1.0.0` gate)
+
+| Area | Finding | Evidence | Consequence |
+| --- | --- | --- | --- |
+| Launch / Docs | the prerequisite of CM-24 does not hold yet: `benchmarks/results.json` does not exist (`#23` is open) and `benchmarks/network.json` still holds the placeholder `netuid: 0` (the owner action `#28` is open), so no live netuid and no measured three-arm table exist | `ls benchmarks/`, `benchmarks/network.json`, `gh issue view 23 --json state`, `gh issue view 28 --json state` | the portal reads `benchmarks/results.json` at build time and shows the measured table the moment the run writes it; the README, the whitepaper, and the portal print only the numbers that a run produced (section 9.7 and Appendix B) and mark the netuid as not registered |
+| Web / Docs | the pages of the documentation existed twice: the root `docs/` tree of the repository and a stale copy under `web/src/content/docs/docs/**`, so the site and the repository could drift apart | `git ls-tree origin/main -- web/src/content/docs`, the frontmatter of `docs/index.md` | CM-24 points the collection of Starlight at the root `docs/` tree, deletes the copy, and keeps the `/docs/...` routes of the portal |
+| Docs / Tooling | the generated reference pages and the rule of V-10 had no automatic check, so the documentation of the CLI and the rule that the code travels with its documentation could rot silently | `xtask/src/docs.rs`, `xtask/src/main.rs`, `Makefile`, `.github/workflows/pipeline.yml` | `cargo xtask sync-docs --check` regenerates `docs/reference/cli.md` from the help of `tera-finops` and validates the reference schemas, and `cargo xtask docs-guard` enforces the rule of V-10 in CI |
 
 ## 2026-12-14 (post-`0.2.0` EGM codebase and launch audit)
 

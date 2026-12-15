@@ -11,7 +11,7 @@ export const EM_DASH = '\u2014';
 export const BANNED_PHRASES: readonly string[] = [
   ['Finney', ' Testnet'].join(''),
   ['X-BT', '-'].join(''),
-  ['rac', 'het'].join(''),
+  ['rat', 'chet'].join(''),
   ['sql', 'glot'].join(''),
   ['Fast', 'API'].join(''),
   ['proven ', 'equivalent'].join(''),
