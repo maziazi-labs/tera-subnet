@@ -326,6 +326,23 @@ fn runner_of(
     rows: BTreeMap<String, u64>,
     owner: Option<String>,
 ) -> RoundRunner {
+    runner_with_chain(
+        sidecar,
+        Arc::clone(sidecar) as Arc<dyn ChainReader>,
+        root,
+        rows,
+        owner,
+    )
+}
+
+/// The runner of the test, with a chain of its own.
+fn runner_with_chain(
+    sidecar: &Arc<TestSidecar>,
+    chain: Arc<dyn ChainReader>,
+    root: &Path,
+    rows: BTreeMap<String, u64>,
+    owner: Option<String>,
+) -> RoundRunner {
     let client = Arc::new(MinerClient::new(
         Arc::clone(sidecar) as Arc<dyn Sidecar>,
         true,
@@ -336,7 +353,7 @@ fn runner_of(
         NETUID,
     ));
     RoundRunner::new(
-        Arc::clone(sidecar) as Arc<dyn ChainReader>,
+        chain,
         client,
         Arc::new(FakeEvaluator { rows }),
         setter,
@@ -345,6 +362,36 @@ fn runner_of(
         NETUID,
     )
     .with_owner_hotkey(owner)
+}
+
+/// A chain whose finality lags behind and arrives after a number of reads.
+struct LaggingChain {
+    inner: Arc<TestSidecar>,
+    reads: Mutex<u32>,
+    finalize_after: u32,
+}
+
+#[async_trait]
+impl ChainReader for LaggingChain {
+    async fn snapshot(
+        &self,
+        _netuid: u16,
+        block_hashes: &[u64],
+    ) -> Result<ChainSnapshot, SidecarError> {
+        let mut snapshot = self.inner.chain_snapshot(block_hashes);
+        let mut reads = self
+            .reads
+            .lock()
+            .expect("the lock of the fake is not poisoned");
+        *reads += 1;
+        if *reads >= self.finalize_after {
+            // The deadline block is final now.
+            snapshot.finalized_block = 60;
+        } else {
+            snapshot.finalized_block = 40;
+        }
+        Ok(snapshot)
+    }
 }
 
 #[tokio::test]
@@ -565,6 +612,89 @@ async fn a_round_writes_the_record_the_champion_and_the_average() {
         .expect("the champion is written");
     assert_eq!(champion.task_id, TASK);
     assert!(store.ema_path().exists(), "the average is written");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_round_waits_for_the_finality_of_its_deadline_block() {
+    // The round 0 opens at the block 10 and its deadline block is the block 50. The chain
+    // finalizes the deadline block only after more reads than the old wait of thirty
+    // covers: the wait of the runner is the time that is left until the deadline block
+    // (section 3.1, steps 3 and 4).
+    let miner = start_miner("SELECT a FROM t").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let chain = Arc::new(LaggingChain {
+        inner: Arc::clone(&sidecar),
+        reads: Mutex::new(0),
+        finalize_after: 40,
+    });
+    let root = store_of_a_new_directory("finality");
+    let runner = runner_with_chain(
+        &sidecar,
+        Arc::clone(&chain) as Arc<dyn ChainReader>,
+        &root,
+        BTreeMap::new(),
+        None,
+    )
+    .with_finality_wait(Duration::from_millis(1));
+
+    let record = runner.run(0).await.expect("the round happens");
+
+    assert!(
+        !record.late_start,
+        "the round started before its deadline block"
+    );
+    assert_eq!(record.result_seed_hex.len(), 32);
+    assert!(
+        *chain
+            .reads
+            .lock()
+            .expect("the lock of the fake is not poisoned")
+            >= 40,
+        "the runner waited for the finality of the deadline block"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_round_without_a_champion_ratchets_against_the_anchor() {
+    // The section 7.7 asks for `r_current_now = R0` when the task holds no champion, so
+    // a candidate that beats the anchor by less than the two percent of the ratchet does
+    // not become the champion.
+    let miner = start_miner("SELECT a FROM t WHERE a = 1").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("ratchet");
+    let mut rows = BTreeMap::new();
+    // The anchor holds 10_000 buffers; the miner holds 9_900, one percent less.
+    rows.insert(
+        "5MinerOne111111111111111111111111111111111".to_string(),
+        9_900,
+    );
+    let runner = runner_of(&sidecar, &root, rows, None);
+
+    let record = runner.run(0).await.expect("the round happens");
+
+    assert_eq!(record.entries.len(), 1, "the miner answered");
+    assert!(
+        record.champion_after.is_none(),
+        "a candidate that beats the anchor by one percent is no champion"
+    );
 
     let _ = std::fs::remove_dir_all(&root);
 }

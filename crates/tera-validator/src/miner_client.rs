@@ -48,6 +48,10 @@ impl MinerClient {
     pub fn new(sidecar: Arc<dyn Sidecar>, allow_private: bool, timeout: Duration) -> Self {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            // The proxy of the environment is not followed: the address of the miner is
+            // the one the metagraph names, and a proxy would put a third party on the
+            // path of a signed request.
+            .no_proxy()
             .timeout(timeout)
             .build()
             .expect("the HTTP client of the miner builds");
@@ -139,9 +143,18 @@ impl MinerClient {
 
         let mut buffer = Vec::new();
         let mut stream = response;
-        while let Some(chunk) = stream.chunk().await.map_err(|error| MinerFailure {
-            reason: RejectReason::MinerHttpError,
-            detail: format!("the answer of the miner broke: {error}"),
+        while let Some(chunk) = stream.chunk().await.map_err(|error| {
+            if error.is_timeout() {
+                MinerFailure {
+                    reason: RejectReason::MinerTimeout,
+                    detail: format!("the answer of the miner did not come in time: {error}"),
+                }
+            } else {
+                MinerFailure {
+                    reason: RejectReason::MinerHttpError,
+                    detail: format!("the answer of the miner broke: {error}"),
+                }
+            }
         })? {
             if buffer.len() + chunk.len() > MAX_RESPONSE_BYTES {
                 return Err(MinerFailure {
@@ -182,13 +195,14 @@ impl MinerClient {
 /// Whether the address may be reached from outside, as section 6.6 asks.
 ///
 /// An address that carries an IPv4 address inside an IPv6 one is judged by that address, so
-/// `::ffff:127.0.0.1` is the loopback it hides. The documentation and the benchmark blocks are
-/// never routed on a public network, so they are refused like a private address.
+/// `::ffff:127.0.0.1` and the older `::127.0.0.1` are the loopback they hide. The
+/// documentation and the benchmark blocks are never routed on a public network, so they are
+/// refused like a private address.
 #[must_use]
 pub fn is_public(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => is_public_v4(v4),
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+        IpAddr::V6(v6) => match v6.to_ipv4() {
             Some(v4) => is_public_v4(v4),
             None => is_public_v6(v6),
         },
@@ -238,6 +252,8 @@ fn is_reserved_v4(address: Ipv4Addr) -> bool {
         || (first == 192 && second == 0 && third == 0)
         // 192.0.2.0/24, the documentation of RFC 5737.
         || (first == 192 && second == 0 && third == 2)
+        // 192.88.99.0/24, the anycast of the 6to4 relays of RFC 3056.
+        || (first == 192 && second == 88 && third == 99)
         // 198.18.0.0/15, the benchmark of RFC 2544.
         || (first == 198 && (second == 18 || second == 19))
         // 198.51.100.0/24, the documentation of RFC 5737.
@@ -250,20 +266,40 @@ fn is_reserved_v4(address: Ipv4Addr) -> bool {
 
 /// Whether the IPv6 address is in a block that no public network routes.
 ///
-/// The block holds the documentation of RFC 3849, the benchmark of RFC 5180, and the
-/// discard-only block of RFC 6666.
+/// The block holds the documentation of RFC 3849, the benchmark of RFC 5180, the
+/// discard-only block of RFC 6666, and the special-purpose blocks of RFC 6890. The blocks
+/// that carry an IPv4 address inside an IPv6 one are refused as well, because a gateway
+/// that translates them reaches the IPv4 address they hide.
 fn is_reserved_v6(address: Ipv6Addr) -> bool {
     let segments = address.segments();
     // 100::/64, the discard-only block.
     if segments[0] == 0x0100 && segments[1..4].iter().all(|part| *part == 0) {
         return true;
     }
+    // 2001::/23, the assignments of the IETF: the Teredo of RFC 4380, the benchmark of
+    // RFC 5180, the ORCHID of RFC 4843, the ORCHIDv2 of RFC 7343, and the anycast of the
+    // protocols. None of them is routed on a public network.
+    if segments[0] == 0x2001 && segments[1] <= 0x01ff {
+        return true;
+    }
     // 2001:db8::/32, the documentation of RFC 3849.
     if segments[0] == 0x2001 && segments[1] == 0x0db8 {
         return true;
     }
-    // 2001:2::/48, the benchmark of RFC 5180.
-    if segments[0] == 0x2001 && segments[1] == 0x0002 && segments[2] == 0 {
+    // 64:ff9b::/32, the NAT64 of RFC 6052, which carries an IPv4 address inside.
+    if segments[0] == 0x0064 && segments[1] == 0xff9b {
+        return true;
+    }
+    // 2002::/16, the 6to4 of RFC 3056, which carries an IPv4 address inside.
+    if segments[0] == 0x2002 {
+        return true;
+    }
+    // 3ffe::/16, the 6bone of RFC 3701, which went back to the unallocated pool.
+    if segments[0] == 0x3ffe {
+        return true;
+    }
+    // 5f00::/16, the segment routing of RFC 9602.
+    if segments[0] == 0x5f00 {
         return true;
     }
     false
@@ -313,6 +349,44 @@ mod tests {
             !refused("::ffff:93.184.216.34"),
             "a public address stays public"
         );
+    }
+
+    #[test]
+    fn an_ipv4_compatible_address_is_judged_by_the_address_it_hides() {
+        // The older form of the same thing, `::a.b.c.d`, hides the address as well.
+        assert!(refused("::127.0.0.1"), "the loopback is refused");
+        assert!(refused("::10.0.0.1"), "the private address is refused");
+        assert!(refused("::169.254.1.1"), "the link-local is refused");
+        assert!(!refused("::93.184.216.34"), "a public address stays public");
+    }
+
+    #[test]
+    fn the_blocks_that_carry_an_ipv4_address_inside_are_refused() {
+        // A gateway that translates one of these addresses reaches the IPv4 address it
+        // hides, so an allowlist of IPv4 addresses does not hold them out.
+        for address in [
+            "64:ff9b::7f00:1", // the NAT64 of RFC 6052
+            "64:ff9b::a00:1",  // the NAT64 of RFC 6052
+            "2002:7f00:1::",   // the 6to4 of RFC 3056
+            "2002:a00:1::",    // the 6to4 of RFC 3056
+            "2001::1",         // the Teredo of RFC 4380
+            "2001:1::1",       // the Teredo of RFC 4380
+        ] {
+            assert!(refused(address), "the address {address} is refused");
+        }
+    }
+
+    #[test]
+    fn the_special_purpose_blocks_are_refused() {
+        for address in [
+            "192.88.99.1", // the anycast of the 6to4 relays
+            "2001:10::1",  // the ORCHID of RFC 4843
+            "2001:20::1",  // the ORCHIDv2 of RFC 7343
+            "3ffe::1",     // the 6bone of RFC 3701
+            "5f00::1",     // the segment routing of RFC 9602
+        ] {
+            assert!(refused(address), "the address {address} is refused");
+        }
     }
 
     #[test]

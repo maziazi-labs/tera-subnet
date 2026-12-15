@@ -57,11 +57,29 @@ pub const HIDDEN_SETS: u32 = 4;
 /// The most verify sets of a round (section 3.2).
 pub const VERIFY_SETS: u32 = 4;
 
-/// The times the validator asks the chain for the finality of the deadline block.
-pub const FINALITY_ATTEMPTS: u32 = 30;
-
 /// The wait between two asks for the finality of the deadline block.
 pub const FINALITY_WAIT: Duration = Duration::from_secs(4);
+
+/// The slack the finality of the deadline block may need beyond the deadline itself.
+///
+/// The chain finalizes a block a few blocks after it was mined, so the wait of the
+/// finality covers the deadline block and the lag behind it.
+pub const FINALITY_SLACK: Duration = Duration::from_secs(120);
+
+/// The seconds one block of the chain lasts (section 3.2).
+pub const BLOCK_SECONDS: u64 = 12;
+
+/// The time left until the deadline block of a round (section 3.1).
+///
+/// The chain mines one block every `BLOCK_SECONDS` seconds, so the blocks that are left
+/// before the deadline block are the seconds that are left before the miners must answer.
+/// The time left is never negative: a round that starts after its deadline block has no
+/// time left.
+#[must_use]
+pub fn collect_budget(block: u64, deadline: u64) -> Duration {
+    let blocks = deadline.saturating_sub(block);
+    Duration::from_secs(blocks.saturating_mul(BLOCK_SECONDS))
+}
 
 /// Why the seed of a round is not ready.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -177,6 +195,11 @@ pub async fn derive_result_seed(
         .block_hashes
         .get(&block.to_string())
         .ok_or(SeedNotAvailable::NoHash { block })?;
+    if hash.is_empty() {
+        // The chain holds no hash of the block; the seed of an empty hash would be the
+        // same in every round, and the hidden sets would be known before the round.
+        return Err(SeedNotAvailable::NoHash { block });
+    }
     Ok(blake2b128(hash.as_bytes()))
 }
 
@@ -189,6 +212,9 @@ fn derive_public_seed(snapshot: &ChainSnapshot, round_id: u64) -> Result<[u8; 16
         .block_hashes
         .get(&block.to_string())
         .ok_or(RoundError::Seed(SeedNotAvailable::NoHash { block }))?;
+    if hash.is_empty() {
+        return Err(RoundError::Seed(SeedNotAvailable::NoHash { block }));
+    }
     Ok(blake2b128(hash.as_bytes()))
 }
 
@@ -299,9 +325,11 @@ struct RoundSetup {
     /// The seed of the public sets, in sixteen bytes.
     public_seed: [u8; 16],
     /// The seed of the public sets, in thirty-two bytes.
-    public_seed32: [u8; 32],
+    pub public_seed32: [u8; 32],
     /// The public sets of the round.
-    public_sets: Vec<ParamSet>,
+    pub public_sets: Vec<ParamSet>,
+    /// The time left until the deadline block of the round.
+    pub time_left: Duration,
 }
 
 /// The scores of the candidates of a round.
@@ -309,7 +337,7 @@ struct RoundScoring {
     /// The scored candidates of the round.
     entries: Vec<ScoredEntry>,
     /// What the champion of the task holds now, in the sets of this round.
-    r_current_now: Option<u64>,
+    r_current_now: u64,
 }
 
 /// What the round knows about the task when it measures the candidates.
@@ -348,6 +376,7 @@ pub struct RoundRunner {
     tasks: Arc<dyn TaskRegistry>,
     netuid: u16,
     owner_hotkey: Option<String>,
+    finality_wait: Duration,
 }
 
 impl RoundRunner {
@@ -371,6 +400,7 @@ impl RoundRunner {
             tasks,
             netuid,
             owner_hotkey: None,
+            finality_wait: FINALITY_WAIT,
         }
     }
 
@@ -381,6 +411,16 @@ impl RoundRunner {
     #[must_use]
     pub fn with_owner_hotkey(mut self, owner_hotkey: Option<String>) -> Self {
         self.owner_hotkey = owner_hotkey;
+        self
+    }
+
+    /// The runner that asks the chain for the finality of the deadline block in another
+    /// rhythm.
+    ///
+    /// The wait is the seam of a test that runs a round without the wait of the chain.
+    #[must_use]
+    pub fn with_finality_wait(mut self, finality_wait: Duration) -> Self {
+        self.finality_wait = finality_wait;
         self
     }
 
@@ -417,11 +457,12 @@ impl RoundRunner {
                 &task,
                 round_id,
                 &setup.public_sets,
+                setup.time_left,
                 champion_before.as_ref(),
             )
             .await;
 
-        let result_seed = self.result_seed_of(round_id).await?;
+        let result_seed = self.result_seed_of(round_id, setup.time_left).await?;
         let result_seed32 = expand_chain_seed(&result_seed);
         let sets = build_sets(&task, &setup.public_seed32, &result_seed32);
 
@@ -446,7 +487,7 @@ impl RoundRunner {
         let champion_after = next_champion(
             champion_before.as_ref(),
             &scoring.entries,
-            scoring.r_current_now,
+            Some(scoring.r_current_now),
             round_id,
         )
         .map(|mut champion| {
@@ -527,6 +568,7 @@ impl RoundRunner {
             public_seed,
             public_seed32,
             public_sets,
+            time_left: collect_budget(snapshot.block, deadline),
             snapshot,
         })
     }
@@ -564,10 +606,13 @@ impl RoundRunner {
             ),
             None => None,
         };
+        // The ratchet of the section 7.7 needs what the champion holds now: the champion
+        // is measured again on the sets of this round, and a round without a champion
+        // takes the anchor of the task as its baseline.
         let r_current_now = champion_measure
             .as_ref()
             .and_then(|result| result.measurement.as_ref())
-            .map(|measurement| measurement.r);
+            .map_or(anchor.r, |measurement| measurement.r);
 
         // The candidates are evaluated in the order of the lottery of the section 3.2,
         // and at most MAX_EVAL_PER_ROUND of them are evaluated.
@@ -765,12 +810,13 @@ impl RoundRunner {
         task: &TaskSpec,
         round_id: u64,
         public_sets: &[ParamSet],
+        time_left: Duration,
         champion: Option<&Champion>,
     ) -> Vec<Answer> {
         let mut tasks = tokio::task::JoinSet::new();
         for miner in miners {
             let client = Arc::clone(&self.client);
-            let request = self.request_of(task, round_id, public_sets, champion);
+            let request = request_of(task, round_id, public_sets, time_left, champion);
             tasks.spawn(async move {
                 let answer = client.optimize(&miner.endpoint, &request).await;
                 (miner, answer)
@@ -787,58 +833,74 @@ impl RoundRunner {
         answers
     }
 
-    /// The request the validator sends to a miner (section 5.3).
-    fn request_of(
-        &self,
-        task: &TaskSpec,
-        round_id: u64,
-        public_sets: &[ParamSet],
-        champion: Option<&Champion>,
-    ) -> OptimizeRequest {
-        OptimizeRequest {
-            schema_version: SchemaVersion::current(),
-            request_id: Uuid::new_v4(),
-            task_id: task.task_id.clone(),
-            round_id,
-            deadline_unix_ms: deadline_in_ms(self.client.timeout()),
-            dataset_id: task.dataset_id.clone(),
-            ddl: task.ddl.clone(),
-            param_specs: task.param_specs.clone(),
-            public_params: public_sets
-                .iter()
-                .map(|set| public_params_of(task, set))
-                .collect(),
-            result_order: task.result_order,
-            baseline: Solution {
-                rewritten_sql: task.query.clone(),
-                new_indexes: Vec::new(),
-            },
-            baseline_plan: None,
-            champion: champion.map(|champion| champion.solution.clone()),
-            champion_buffers: None,
-            limits: Limits {
-                max_new_indexes: u32::try_from(MAX_NEW_INDEXES).unwrap_or(u32::MAX),
-                max_sql_bytes: u32::try_from(tera_sql::MAX_SQL_BYTES).unwrap_or(u32::MAX),
-                statement_timeout_ms: task.statement_timeout_ms,
-            },
-        }
-    }
-
     /// The seed of the result of the round, after the deadline block is finalized.
-    async fn result_seed_of(&self, round_id: u64) -> Result<[u8; 16], RoundError> {
+    ///
+    /// The wait covers the time that is left until the deadline block and the lag of the
+    /// finality behind it, so a round that starts at the opening of its round waits for
+    /// its deadline block instead of giving up (section 3.1, steps 3 and 4).
+    async fn result_seed_of(
+        &self,
+        round_id: u64,
+        time_left: Duration,
+    ) -> Result<[u8; 16], RoundError> {
         let block = deadline_block(round_id);
-        for attempt in 0..FINALITY_ATTEMPTS {
+        let budget = time_left + FINALITY_SLACK;
+        let wait = self.finality_wait.as_millis().max(1);
+        let attempts = u32::try_from(budget.as_millis() / wait)
+            .unwrap_or(u32::MAX)
+            .max(1);
+        for attempt in 0..attempts {
             match derive_result_seed(self.chain.as_ref(), self.netuid, round_id).await {
                 Ok(seed) => return Ok(seed),
                 Err(SeedNotAvailable::NotFinalized { .. }) => {
-                    if attempt + 1 < FINALITY_ATTEMPTS {
-                        tokio::time::sleep(FINALITY_WAIT).await;
+                    if attempt + 1 < attempts {
+                        tokio::time::sleep(self.finality_wait).await;
                     }
                 }
                 Err(error) => return Err(RoundError::Seed(error)),
             }
         }
         Err(RoundError::Seed(SeedNotAvailable::NotFinalized { block }))
+    }
+}
+
+/// The request the validator sends to a miner (section 5.3).
+///
+/// The deadline of the request is the time that is left until the deadline block of the
+/// round, so a miner knows how long it has to answer.
+fn request_of(
+    task: &TaskSpec,
+    round_id: u64,
+    public_sets: &[ParamSet],
+    time_left: Duration,
+    champion: Option<&Champion>,
+) -> OptimizeRequest {
+    OptimizeRequest {
+        schema_version: SchemaVersion::current(),
+        request_id: Uuid::new_v4(),
+        task_id: task.task_id.clone(),
+        round_id,
+        deadline_unix_ms: deadline_in_ms(time_left),
+        dataset_id: task.dataset_id.clone(),
+        ddl: task.ddl.clone(),
+        param_specs: task.param_specs.clone(),
+        public_params: public_sets
+            .iter()
+            .map(|set| public_params_of(task, set))
+            .collect(),
+        result_order: task.result_order,
+        baseline: Solution {
+            rewritten_sql: task.query.clone(),
+            new_indexes: Vec::new(),
+        },
+        baseline_plan: None,
+        champion: champion.map(|champion| champion.solution.clone()),
+        champion_buffers: None,
+        limits: Limits {
+            max_new_indexes: u32::try_from(MAX_NEW_INDEXES).unwrap_or(u32::MAX),
+            max_sql_bytes: u32::try_from(tera_sql::MAX_SQL_BYTES).unwrap_or(u32::MAX),
+            statement_timeout_ms: task.statement_timeout_ms,
+        },
     }
 }
 
@@ -997,9 +1059,98 @@ fn hex_of(seed: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{SeedNotAvailable, hex_of, is_gate_ok, tier_name_of};
+    use std::collections::BTreeMap;
+
+    use super::{
+        ChainReader, SeedNotAvailable, collect_budget, derive_result_seed, hex_of, is_gate_ok,
+        tier_name_of,
+    };
     use tera_core::types::Tier;
     use tera_scoring::constants::{MAX_EVAL_PER_ROUND, PLATEAU_TASK_ROUNDS};
+    use tera_sidecar_client::{ChainSnapshot, Hyperparameters, SidecarError};
+
+    /// A chain that answers with a fixed state.
+    struct FixedChain {
+        snapshot: ChainSnapshot,
+    }
+
+    #[async_trait::async_trait]
+    impl ChainReader for FixedChain {
+        async fn snapshot(
+            &self,
+            _netuid: u16,
+            block_hashes: &[u64],
+        ) -> Result<ChainSnapshot, SidecarError> {
+            let mut snapshot = self.snapshot.clone();
+            let mut hashes = BTreeMap::new();
+            for block in block_hashes {
+                let hash = snapshot
+                    .block_hashes
+                    .get(&block.to_string())
+                    .cloned()
+                    .unwrap_or_default();
+                hashes.insert(block.to_string(), hash);
+            }
+            snapshot.block_hashes = hashes;
+            Ok(snapshot)
+        }
+    }
+
+    /// A chain whose deadline block carries the hash.
+    fn chain_with_the_hash(hash: &str) -> FixedChain {
+        let mut block_hashes = BTreeMap::new();
+        block_hashes.insert("50".to_string(), hash.to_string());
+        FixedChain {
+            snapshot: ChainSnapshot {
+                block: 60,
+                finalized_block: 60,
+                block_hashes,
+                neurons: Vec::new(),
+                hyperparameters: Hyperparameters {
+                    weights_version: 1,
+                    min_allowed_weights: 0,
+                    commit_reveal_weights_enabled: true,
+                    tempo: 360,
+                    weights_rate_limit: 100,
+                },
+                blocks_since_last_weights: BTreeMap::new(),
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn a_block_without_a_hash_has_no_seed() {
+        // The seed of an empty hash would be the same in every round, and the hidden sets
+        // would be known before the round starts.
+        let chain = chain_with_the_hash("");
+
+        let error = derive_result_seed(&chain, 1, 0)
+            .await
+            .expect_err("the seed of a block without a hash is not ready");
+
+        assert_eq!(error, SeedNotAvailable::NoHash { block: 50 });
+    }
+
+    #[tokio::test]
+    async fn the_seed_of_the_deadline_block_is_the_hash_of_the_block() {
+        let chain = chain_with_the_hash("0xaa");
+
+        let seed = derive_result_seed(&chain, 1, 0)
+            .await
+            .expect("the seed of the deadline block is ready");
+
+        assert_eq!(seed.len(), 16);
+        assert_ne!(seed, [0_u8; 16]);
+    }
+
+    #[test]
+    fn the_time_that_is_left_until_the_deadline_block_is_the_window_of_the_round() {
+        // The round 0 opens at the block 0 and its deadline block is the block 50.
+        assert_eq!(collect_budget(0, 50).as_secs(), 600);
+        assert_eq!(collect_budget(10, 50).as_secs(), 480);
+        assert_eq!(collect_budget(50, 50).as_secs(), 0);
+        assert_eq!(collect_budget(60, 50).as_secs(), 0);
+    }
 
     #[test]
     fn the_seed_of_a_round_is_the_hash_of_its_deadline_block() {

@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tera_core::config::{round_id as round_of_block, task_for_round};
+use tera_core::config::{deadline_block, round_id as round_of_block, task_for_round};
 use tera_core::types::RoundRecord;
 use tera_sandbox::{DockerSandbox, Sandbox};
 use tera_sidecar_client::{Sidecar, UdsSidecar};
@@ -92,7 +92,7 @@ async fn main() -> ExitCode {
     let client = Arc::new(MinerClient::new(
         Arc::clone(&sidecar),
         config.allow_private_miners,
-        Duration::from_millis(config.miner_timeout_ms),
+        request_budget(snapshot.block, round_id, config.miner_timeout_ms),
     ));
     let runner = RoundRunner::new(
         chain,
@@ -156,6 +156,16 @@ fn report(record: &RoundRecord) {
     if record.late_start {
         println!("tera-validator: the validator started after the deadline block");
     }
+}
+
+/// The time budget of one request to a miner.
+///
+/// The section 6.6 asks for the time that is left until the deadline block of the round:
+/// the miner has the rest of the collection window to answer. The budget of the operator
+/// is the floor of it, so a request is never cut shorter than the operator asks for.
+fn request_budget(block: u64, round_id: u64, miner_timeout_ms: u64) -> Duration {
+    let window = tera_validator::round::collect_budget(block, deadline_block(round_id));
+    window.max(Duration::from_millis(miner_timeout_ms))
 }
 
 /// The image of the sandbox of the round.
