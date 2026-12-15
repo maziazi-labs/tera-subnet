@@ -37,6 +37,7 @@ tera-finops anonymize --query <PATH> [--ddl <PATH>] --out <BUNDLE_JSON> [--mappi
 tera-finops deanonymize --bundle <TOKEN_MAP_JSON> (--sql <PATH> | --index-spec <JSON_PATH>)
 tera-finops lint-sql <PATH>...
 tera-finops lock-task [--dry-run] <TASK_ID>
+tera-finops empirical [--tasks <ID,ID>] [--budget-tokens <N>] [--miners <N>] [--model <ID>]
 tera-finops version
 ```
 
@@ -107,6 +108,52 @@ in at most two seconds, its buffers agreed over its runs, every table of the dat
 most two million rows, the anchor returned enough rows over the sampled parameter sets, and a
 table of all answers does not fit into a solution. The `--dry-run` flag measures the lock and
 writes nothing.
+
+### empirical
+
+`empirical` runs the three arms of the comparison of `Dokumentasi.md` section 13.3 and writes
+the file of the results that the portal reads.
+
+```bash
+tera-finops empirical \
+  --tasks tpch_q18_large_volume,oss_django_orm_pagination \
+  --budget-tokens 24000 \
+  --miners 5 \
+  --provider gemini \
+  --model gemini-2.5-flash \
+  --price-per-million 0
+```
+
+The three arms answer the same tasks with the same model and the same token budget:
+
+- `one_shot_llm`: one call of the model;
+- `agent_loop`: one agent that runs the loop of section 6.8;
+- `miners_best_of_n`: N miners that run the same loop with the four specialist profiles of the
+  miner, and the best of their answers.
+
+The anchors and the answers are measured in the sandbox of PostgreSQL 16, and the file of the
+results holds, for every task and every arm, the share of the equivalent answers, the median
+and the p90 reduction of the Buffer I/O, the 95 percent bootstrap confidence interval of the
+median, the tokens the arm spent, and the verdict of the decision rule of section 13.3.
+
+The run is resumable. Every task writes its own file under `benchmarks/empirical/runs`, and a
+run that starts again reads the tasks it already measured, so a run that the runner of GitHub
+Actions stops never loses its progress.
+
+The `--image` flag names the image of the sandbox of the run, and the `--image-digest` flag
+names the digest of that image, which the file of the results holds.
+
+The plan of the run is pre-registered in `benchmarks/empirical/PLAN.md`, and the shape of the
+file of the results is described in `docs/reference/results.schema.json`.
+
+The `--fake` flag runs the whole harness without a key and without a container: the model and
+the measurer are replaced by doubles, so the tests of the repository and a local check of the
+command line need no account and no Docker.
+
+```bash
+tera-finops empirical --fake --out /tmp/results.json --runs-dir /tmp/runs
+tera-finops empirical --dry-run
+```
 
 ## The rules of the text
 

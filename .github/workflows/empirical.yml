@@ -1,0 +1,137 @@
+name: empirical
+
+# The live run of the three arms of the comparison of `Dokumentasi.md` section 13.3.
+#
+# The plan of the run is pre-registered in `benchmarks/empirical/PLAN.md`, and this workflow
+# runs the command that the plan names. The run is dispatched by hand, it costs no US dollars
+# (decision D28: the free tier of Gemini with the free plan of Groq as the fallback), and it
+# is not part of the pipeline of the pull requests.
+#
+# The run is resumable: every task writes its own file under `benchmarks/empirical/runs`, and
+# the cache of the workflow keeps the files of the tasks that a stopped run already measured.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "The tasks of the run, separated by commas"
+        required: true
+        default: "tpch_q18_large_volume,oss_django_orm_pagination"
+        type: string
+      miners:
+        description: "The miners of arm 3"
+        required: false
+        default: "5"
+        type: string
+      budget_tokens:
+        description: "The tokens every arm of every task may spend"
+        required: false
+        default: "24000"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: the three arms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      # Decision D28: the run costs no US dollars.
+      LLM_BUDGET_USD: "0"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      TASKS: ${{ inputs.tasks }}
+      MINERS: ${{ inputs.miners }}
+      BUDGET_TOKENS: ${{ inputs.budget_tokens }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      # The files of the tasks that a previous run already measured. The key holds the tasks
+      # and the miners of the run, so that a run of another plan never resumes the tasks of
+      # this one.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: benchmarks/empirical/runs
+          key: empirical-${{ inputs.tasks }}-${{ inputs.miners }}-${{ github.sha }}
+          restore-keys: |
+            empirical-${{ inputs.tasks }}-${{ inputs.miners }}-
+
+      - name: The provider and the model of the run
+        id: model
+        run: |
+          set -euo pipefail
+          if [ -n "${GEMINI_API_KEY}" ]; then
+            echo "provider=gemini" >> "$GITHUB_OUTPUT"
+            echo "model=gemini-2.5-flash" >> "$GITHUB_OUTPUT"
+          elif [ -n "${GROQ_API_KEY}" ]; then
+            echo "provider=groq" >> "$GITHUB_OUTPUT"
+            echo "model=llama-3.3-70b-versatile" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::the repository holds neither GEMINI_API_KEY nor GROQ_API_KEY"
+            exit 1
+          fi
+
+      - name: The images of the sandbox
+        id: images
+        run: |
+          set -euo pipefail
+          families=""
+          for task in ${TASKS//,/ }; do
+            case "$task" in
+              tpch_q09_profit_measure|tpch_q18_large_volume) family=tpch ;;
+              job_17a_multi_join) family=job ;;
+              oss_supabase_audit_filter) family=audit ;;
+              oss_django_orm_pagination) family=django ;;
+              *)
+                echo "::error::the task $task is not a task of the specification"
+                exit 1
+                ;;
+            esac
+            case " $families " in
+              *" $family "*) ;;
+              *) families="${families:+$families }$family" ;;
+            esac
+          done
+          first=""
+          for family in $families; do
+            docker build -t "tera-sandbox-${family}:local" --build-arg FAMILY="$family" \
+              -f deploy/sandbox/Dockerfile.template deploy/
+            if [ -z "$first" ]; then
+              first="$family"
+            fi
+          done
+          digest="$(docker image inspect --format '{{.Id}}' "tera-sandbox-${first}:local")"
+          echo "families=$families" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: The run of the three arms
+        run: |
+          set -euo pipefail
+          cargo build --release -p tera-cli
+          ./target/release/tera-finops empirical \
+            --tasks "${TASKS}" \
+            --budget-tokens "${BUDGET_TOKENS}" \
+            --miners "${MINERS}" \
+            --provider "${{ steps.model.outputs.provider }}" \
+            --model "${{ steps.model.outputs.model }}" \
+            --price-per-million 0 \
+            --chain-seed 544552412d5355424e45542d32332101 \
+            --image-digest "${{ steps.images.outputs.digest }}" \
+            --out benchmarks/results.json
+
+      - name: The file of the results
+        run: |
+          set -euo pipefail
+          jq '.tasks | length' benchmarks/results.json
+          jq '[.tasks[].arms[].model] | unique | length' benchmarks/results.json
+          jq -r '.arch, .provider, .generated_at' benchmarks/results.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: results-json
+          path: benchmarks/results.json
+          if-no-files-found: error

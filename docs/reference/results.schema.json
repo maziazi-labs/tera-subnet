@@ -1,0 +1,384 @@
+{
+  "$defs": {
+    "AnchorRecord": {
+      "additionalProperties": false,
+      "description": "The anchor of a task, as the sandbox measured it.",
+      "properties": {
+        "buffers": {
+          "description": "The blocks the anchor read.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "description": "The cost the planner estimated for the anchor.",
+          "type": "number"
+        },
+        "sql": {
+          "description": "The statement of the anchor.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "buffers",
+        "cost",
+        "sql"
+      ],
+      "type": "object"
+    },
+    "Arch": {
+      "description": "The architecture of the runner that measured the run.",
+      "enum": [
+        "x86_64",
+        "arm64"
+      ],
+      "type": "string"
+    },
+    "ArmName": {
+      "description": "The three arms of the comparison (section 13.3).",
+      "enum": [
+        "one_shot_llm",
+        "agent_loop",
+        "miners_best_of_n"
+      ],
+      "type": "string"
+    },
+    "ArmRecord": {
+      "additionalProperties": false,
+      "description": "One arm of one task.",
+      "properties": {
+        "arm": {
+          "$ref": "#/$defs/ArmName"
+        },
+        "cost_usd": {
+          "description": "What the arm cost, in US dollars.",
+          "type": "number"
+        },
+        "median_reduction": {
+          "description": "The median reduction of the Buffer I/O, in percent.",
+          "type": "number"
+        },
+        "median_reduction_ci": {
+          "description": "The 95 percent bootstrap confidence interval of the median reduction.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "model": {
+          "description": "The model every answer of the arm came from.",
+          "type": "string"
+        },
+        "n": {
+          "description": "The number of the answers the arm produced for the task.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p90_reduction": {
+          "description": "The p90 reduction of the Buffer I/O, in percent.",
+          "type": "number"
+        },
+        "pct_equivalent": {
+          "description": "The share of the answers that were equivalent, in percent.",
+          "type": "number"
+        },
+        "tokens": {
+          "description": "The tokens the arm spent.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "arm",
+        "n",
+        "model",
+        "pct_equivalent",
+        "median_reduction",
+        "p90_reduction",
+        "median_reduction_ci",
+        "cost_usd",
+        "tokens"
+      ],
+      "type": "object"
+    },
+    "ArmSummary": {
+      "additionalProperties": false,
+      "description": "One arm of the run, over every task.",
+      "properties": {
+        "arm": {
+          "$ref": "#/$defs/ArmName"
+        },
+        "cost_usd": {
+          "description": "What the arm cost, in US dollars.",
+          "type": "number"
+        },
+        "median_reduction": {
+          "description": "The median reduction of the Buffer I/O, in percent.",
+          "type": "number"
+        },
+        "median_reduction_ci": {
+          "description": "The 95 percent bootstrap confidence interval of the median reduction.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "model": {
+          "description": "The model every answer of the arm came from.",
+          "type": "string"
+        },
+        "n": {
+          "description": "The number of the answers the arm produced over every task.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "p90_reduction": {
+          "description": "The p90 reduction of the Buffer I/O, in percent.",
+          "type": "number"
+        },
+        "pct_equivalent": {
+          "description": "The share of the answers that were equivalent, in percent.",
+          "type": "number"
+        },
+        "tokens": {
+          "description": "The tokens the arm spent.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "arm",
+        "n",
+        "model",
+        "pct_equivalent",
+        "median_reduction",
+        "p90_reduction",
+        "median_reduction_ci",
+        "cost_usd",
+        "tokens"
+      ],
+      "type": "object"
+    },
+    "BestRecord": {
+      "additionalProperties": false,
+      "description": "The best answer of a task, over every arm.",
+      "properties": {
+        "buffers": {
+          "description": "The blocks the answer read.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cost": {
+          "description": "The cost the planner estimated for the answer.",
+          "type": "number"
+        },
+        "equivalent_on": {
+          "$ref": "#/$defs/EquivalentOn"
+        },
+        "indexes": {
+          "description": "The statements of the indexes of the answer.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sql": {
+          "description": "The statement of the answer.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sql",
+        "indexes",
+        "buffers",
+        "cost",
+        "equivalent_on"
+      ],
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "description": "The verdict of the decision rule of section 13.3.",
+      "properties": {
+        "approximately_equal": {
+          "description": "Whether the two arms are approximately equal.",
+          "type": "boolean"
+        },
+        "ci_overlap": {
+          "description": "Whether the two intervals overlap.",
+          "type": "boolean"
+        },
+        "first_arm": {
+          "$ref": "#/$defs/ArmName"
+        },
+        "median_gap_points": {
+          "description": "The gap of the two medians, in points.",
+          "type": "number"
+        },
+        "rule": {
+          "description": "The rule the verdict reads.",
+          "type": "string"
+        },
+        "second_arm": {
+          "$ref": "#/$defs/ArmName"
+        }
+      },
+      "required": [
+        "rule",
+        "first_arm",
+        "second_arm",
+        "approximately_equal",
+        "median_gap_points",
+        "ci_overlap"
+      ],
+      "type": "object"
+    },
+    "EquivalentOn": {
+      "additionalProperties": false,
+      "description": "The sets and the instances the equivalence was checked on.",
+      "properties": {
+        "instances": {
+          "description": "The number of the pairs of a set and a database of the check.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "param_sets": {
+          "description": "The number of the parameter sets of the check.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "param_sets",
+        "instances"
+      ],
+      "type": "object"
+    },
+    "Summary": {
+      "additionalProperties": false,
+      "description": "The summary of the run, over every task.",
+      "properties": {
+        "arms": {
+          "description": "The three arms of the run.",
+          "items": {
+            "$ref": "#/$defs/ArmSummary"
+          },
+          "type": "array"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        }
+      },
+      "required": [
+        "arms",
+        "decision"
+      ],
+      "type": "object"
+    },
+    "TaskResult": {
+      "additionalProperties": false,
+      "description": "One task of the run.",
+      "properties": {
+        "anchor": {
+          "$ref": "#/$defs/AnchorRecord"
+        },
+        "arms": {
+          "description": "The three arms of the task.",
+          "items": {
+            "$ref": "#/$defs/ArmRecord"
+          },
+          "type": "array"
+        },
+        "best": {
+          "$ref": "#/$defs/BestRecord"
+        },
+        "task_id": {
+          "description": "The identifier of the task.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "anchor",
+        "best",
+        "arms"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/maziazi-labs/tera-subnet/blob/main/docs/reference/results.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The file of the results of the three-arm run of section 13.3, read by the portal.",
+  "properties": {
+    "arch": {
+      "$ref": "#/$defs/Arch"
+    },
+    "generated_at": {
+      "description": "The moment the run wrote the file.",
+      "type": "string"
+    },
+    "image_digest": {
+      "description": "The digest of the image of the sandbox.",
+      "type": "string"
+    },
+    "model": {
+      "description": "The model of the run; one model serves the three arms.",
+      "type": "string"
+    },
+    "postgres_version": {
+      "description": "The version of PostgreSQL of the image.",
+      "type": "string"
+    },
+    "provider": {
+      "description": "The provider of the model of the run.",
+      "type": "string"
+    },
+    "schema_version": {
+      "description": "The version of the shape of the file.",
+      "type": "string"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    },
+    "tasks": {
+      "description": "The tasks of the run.",
+      "items": {
+        "$ref": "#/$defs/TaskResult"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "generated_at",
+    "provider",
+    "model",
+    "arch",
+    "image_digest",
+    "postgres_version",
+    "tasks",
+    "summary"
+  ],
+  "title": "tera empirical results",
+  "type": "object"
+}
