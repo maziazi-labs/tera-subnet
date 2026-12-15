@@ -23,12 +23,17 @@ _TRANSPORT_ERROR_NAMES = frozenset(
         "InvalidStatusCode",
         "ReadTimeout",
         "WebSocketException",
+        "MaxRetriesExceeded",
+        "RpcConnectionError",
     }
 )
 """The names of the exceptions that mean a broken connection.
 
 `websockets` is only an indirect dependency of `bittensor`, so the names of the
-exceptions are matched instead of importing the package.
+exceptions are matched instead of importing the package. The SDK of the chain wraps a
+socket that died into `RpcConnectionError` and into `MaxRetriesExceeded`, and the
+detail of that error names the blocks that were sent, so it holds no word of
+`_TRANSPORT_WORDS`.
 """
 
 _TRANSPORT_WORDS = ("websocket", "connection", "disconnect", "timed out", "not connected")

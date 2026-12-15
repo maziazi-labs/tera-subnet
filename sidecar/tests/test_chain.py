@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from bittensor.result import RpcConnectionError
 
 import tera_sidecar.chain as chain_module
 from tera_sidecar.chain import (
@@ -231,6 +232,32 @@ def test_a_dead_connection_under_a_cause_is_opened_again(monkeypatch):
 
     assert snapshot["block"] == 100
     assert factory.networks == ["test", "test"]
+
+
+def test_a_dead_rpc_of_the_sdk_is_opened_again(monkeypatch):
+    """The SDK of the chain wraps a socket that died into `RpcConnectionError`.
+
+    Its detail names the blocks that were sent, so it holds no word of a broken
+    connection: the name of the error is the only sign that the chain is gone.
+    """
+    first = FlakySubtensor(
+        metagraph(),
+        [
+            RpcConnectionError(
+                "RPC request failed after exhausting endpoint retries: "
+                "sent 1000 (OK) ok; then received 1001 (going away) going away"
+            )
+        ],
+    )
+    second = FlakySubtensor(metagraph())
+    chain, factory = chain_with(monkeypatch, [first, second])
+
+    snapshot = chain.snapshot(7, [100])
+
+    assert snapshot["block"] == 100
+    assert factory.networks == ["test", "test"]
+    assert first.reads == 1
+    assert second.reads == 2
 
 
 def test_a_snapshot_that_fails_twice_is_a_chain_error(monkeypatch):
