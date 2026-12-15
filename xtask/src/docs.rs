@@ -100,8 +100,17 @@ pub fn docs_guard(args: &[String]) -> Result<(), Failure> {
         ));
     }
     let Ok(merge_base) = git(&["merge-base", &base, "HEAD"]) else {
-        println!("docs-guard: {base} does not exist yet, skipped");
-        return Ok(());
+        // The base ref is missing: the diff of the pull request cannot be read, but the
+        // problems that need no diff (a duplicate of the documentation) still count.
+        println!("docs-guard: {base} does not exist yet, the diff is skipped");
+        if problems.is_empty() {
+            println!("docs-guard: ok");
+            return Ok(());
+        }
+        return Err(Failure::check(format!(
+            "docs-guard: the documentation does not travel with the code:\n  {}\nthe label docs-not-needed waives the first rule",
+            problems.join("\n  ")
+        )));
     };
     let changed = git(&["diff", "--name-only", &merge_base])?;
     let changed: Vec<String> = changed.lines().map(ToString::to_string).collect();
