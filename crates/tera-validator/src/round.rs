@@ -905,8 +905,16 @@ fn request_of(
 }
 
 /// Whether the candidate passed the gate of the section 7.2.
+///
+/// A candidate that was measured but did not improve the anchor keeps the gate at one: the
+/// section 5.5 gives `NO_IMPROVEMENT` the gate `G=1` and the score `I=0`, so the candidate
+/// takes part in the round with a score of zero. Only the reasons that set the gate to zero
+/// close it.
 fn is_gate_ok(result: &EvalResult) -> bool {
-    result.reject_reason.is_none() && result.measurement.is_some()
+    result.measurement.is_some()
+        && result
+            .reject_reason
+            .is_none_or(|reason| !reason.sets_gate_zero())
 }
 
 /// The sets of a round: the public, the hidden, and the verify sets (section 3.2).
@@ -1186,6 +1194,33 @@ mod tests {
             measurement: None,
         };
         assert!(!is_gate_ok(&result));
+    }
+
+    #[test]
+    fn a_candidate_that_did_not_improve_the_anchor_keeps_the_gate() {
+        // The section 5.5 gives `NO_IMPROVEMENT` the gate `G=1` and the score `I=0`.
+        let result = tera_core::types::EvalResult {
+            miner: tera_core::types::MinerIdentity {
+                uid: 1,
+                hotkey: "hotkey".to_string(),
+                coldkey: "coldkey".to_string(),
+            },
+            reject_reason: Some(tera_core::error::RejectReason::NoImprovement),
+            solution: None,
+            canonical_hash: None,
+            node_count: None,
+            measurement: Some(tera_core::types::Measurement {
+                r: 10_000,
+                c: 1_000.0,
+                per_set: Vec::new(),
+                plan_shape_hash: "candidate".to_string(),
+                new_index_bytes: 0,
+                base_table_bytes: 0,
+                index_ratio: 0.5,
+                wall_ms: 1.0,
+            }),
+        };
+        assert!(is_gate_ok(&result));
     }
 
     #[test]

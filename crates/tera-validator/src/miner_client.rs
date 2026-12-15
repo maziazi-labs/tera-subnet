@@ -173,14 +173,8 @@ impl MinerClient {
                 detail: format!("the answer of the miner is not a valid response: {error}"),
             })?;
 
-        if response.task_id != request.task_id || response.round_id != request.round_id {
-            return Err(MinerFailure {
-                reason: RejectReason::ResponseInvalid,
-                detail: format!(
-                    "the answer belongs to the task {} of the round {}, not to the task {} of the round {}",
-                    response.task_id, response.round_id, request.task_id, request.round_id
-                ),
-            });
+        if let Some(failure) = answer_of_another_request(request, &response) {
+            return Err(failure);
         }
 
         response.validate().map_err(|error| MinerFailure {
@@ -192,20 +186,75 @@ impl MinerClient {
     }
 }
 
+/// The failure of an answer that answers another request.
+///
+/// The answer repeats the identifier of the request it answers, and it names the task and
+/// the round of that request. An answer of another request of the same round is not the
+/// answer of this one, and the wire of the section 5.3 binds it to the request.
+fn answer_of_another_request(
+    request: &OptimizeRequest,
+    response: &OptimizeResponse,
+) -> Option<MinerFailure> {
+    if response.request_id == request.request_id
+        && response.task_id == request.task_id
+        && response.round_id == request.round_id
+    {
+        return None;
+    }
+    Some(MinerFailure {
+        reason: RejectReason::ResponseInvalid,
+        detail: format!(
+            "the answer belongs to the request {} of the task {} of the round {}, not to the request {} of the task {} of the round {}",
+            response.request_id,
+            response.task_id,
+            response.round_id,
+            request.request_id,
+            request.task_id,
+            request.round_id
+        ),
+    })
+}
+
 /// Whether the address may be reached from outside, as section 6.6 asks.
 ///
 /// An address that carries an IPv4 address inside an IPv6 one is judged by that address, so
-/// `::ffff:127.0.0.1` and the older `::127.0.0.1` are the loopback they hide. The
-/// documentation and the benchmark blocks are never routed on a public network, so they are
-/// refused like a private address.
+/// `::ffff:127.0.0.1`, the older `::127.0.0.1`, and the translatable `::ffff:0:127.0.0.1`
+/// are the loopback they hide. The documentation and the benchmark blocks are never routed
+/// on a public network, so they are refused like a private address.
 #[must_use]
 pub fn is_public(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => is_public_v4(v4),
-        IpAddr::V6(v6) => match v6.to_ipv4() {
+        IpAddr::V6(v6) => match v6.to_ipv4().or_else(|| translatable_v4(v6)) {
             Some(v4) => is_public_v4(v4),
             None => is_public_v6(v6),
         },
+    }
+}
+
+/// The IPv4 address that an IPv6 address hides in the translatable form of RFC 6052.
+///
+/// The prefix `::ffff:0:0:0/96` carries an IPv4 address inside an IPv6 one, and a gateway
+/// that translates it reaches that address. Rust knows the mapped form and the older
+/// compatible form, but not this one.
+fn translatable_v4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let segments = v6.segments();
+    if segments[0] == 0
+        && segments[1] == 0
+        && segments[2] == 0
+        && segments[3] == 0
+        && segments[4] == 0xffff
+        && segments[5] == 0
+    {
+        let [high, low] = [segments[6], segments[7]];
+        Some(Ipv4Addr::new(
+            (high >> 8) as u8,
+            (high & 0xff) as u8,
+            (low >> 8) as u8,
+            (low & 0xff) as u8,
+        ))
+    } else {
+        None
     }
 }
 
@@ -302,6 +351,14 @@ fn is_reserved_v6(address: Ipv6Addr) -> bool {
     if segments[0] == 0x5f00 {
         return true;
     }
+    // fec0::/10, the site-local block of RFC 3879, which is never routed.
+    if segments[0] & 0xffc0 == 0xfec0 {
+        return true;
+    }
+    // 3fff::/20, the documentation of RFC 9637.
+    if segments[0] == 0x3fff && segments[1] & 0xf000 == 0 {
+        return true;
+    }
     false
 }
 
@@ -361,6 +418,22 @@ mod tests {
     }
 
     #[test]
+    fn an_ipv4_translatable_address_is_judged_by_the_address_it_hides() {
+        // The prefix `::ffff:0:0:0/96` of RFC 6052 carries an IPv4 address inside an IPv6
+        // one, and a gateway that translates it reaches that address.
+        assert!(refused("::ffff:0:127.0.0.1"), "the loopback is refused");
+        assert!(
+            refused("::ffff:0:10.0.0.1"),
+            "the private address is refused"
+        );
+        assert!(refused("::ffff:0:169.254.1.1"), "the link-local is refused");
+        assert!(
+            !refused("::ffff:0:93.184.216.34"),
+            "a public address stays public"
+        );
+    }
+
+    #[test]
     fn the_blocks_that_carry_an_ipv4_address_inside_are_refused() {
         // A gateway that translates one of these addresses reaches the IPv4 address it
         // hides, so an allowlist of IPv4 addresses does not hold them out.
@@ -384,6 +457,8 @@ mod tests {
             "2001:20::1",  // the ORCHIDv2 of RFC 7343
             "3ffe::1",     // the 6bone of RFC 3701
             "5f00::1",     // the segment routing of RFC 9602
+            "fec0::1",     // the site-local block of RFC 3879
+            "3fff::1",     // the documentation of RFC 9637
         ] {
             assert!(refused(address), "the address {address} is refused");
         }
