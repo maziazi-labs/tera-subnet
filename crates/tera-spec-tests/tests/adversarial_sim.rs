@@ -22,17 +22,21 @@ use serde_json::Value;
 use tera_core::error::RejectReason;
 use tera_core::types::{ColumnKind, ColumnSpec, Measurement, MinerIdentity, TaskSpec};
 use tera_core::wire::{
-    DEFAULT_OPCLASS, Ident, IndexColumn, IndexMethod, IndexSpec, Opclass, ResultOrder, Solution,
-    SortOrder,
+    DEFAULT_OPCLASS, Ident, IndexColumn, IndexMethod, IndexSpec, Limits, Opclass, OptimizeRequest,
+    OptimizeResponse, ResultOrder, SchemaVersion, Solution, SortOrder,
 };
 use tera_sandbox::{
     DockerRunner, DockerSandbox, ExecError, Executor, Output, Role, Row, Sandbox, SandboxFailure,
     SandboxSession, SqliteExecutor, results_equal,
 };
+use tera_sidecar_client::{
+    AuthError, ChainSnapshot, Ping, SetWeightsOk, Sidecar, SidecarError, SyncRequest,
+};
 use tera_spec_tests::scoring::{case_of, score_of, scoring_golden, scoring_sources, tolerance};
 use tera_spec_tests::spec_test;
 use tera_tasks::sampler::{ParamSet, ParamValue};
 use tera_validator::evaluator::{AnchorRows, Evaluator, ParamSets, SetTag, render_for_set};
+use tera_validator::miner_client::{MinerClient, MinerEndpoint};
 
 // S1: the reward hacker. A candidate that copies the answer instead of computing it.
 
@@ -1525,6 +1529,169 @@ fn runtime() -> tokio::runtime::Runtime {
         .expect("the runtime of the tests starts")
 }
 
+/// The hotkey of the miner of the tests of the miner client.
+const MINER_HOTKEY: &str = "5Miner111111111111111111111111111111111111";
+
+/// The task of the requests of the tests of the miner client.
+const MINER_TASK: &str = "tpch_q09_profit_measure";
+
+/// The sidecar of the tests of the miner client: it signs the requests and holds no chain.
+struct SignerSidecar;
+
+#[async_trait]
+impl Sidecar for SignerSidecar {
+    async fn ping(&self) -> Result<Ping, SidecarError> {
+        Ok(Ping {
+            sdk_version: "11.3.11".to_string(),
+            network: "test".to_string(),
+            hotkey_ss58: MINER_HOTKEY.to_string(),
+        })
+    }
+
+    async fn sign_request(
+        &self,
+        _method: &str,
+        _target: &str,
+        _body: &[u8],
+        _receiver_ss58: &str,
+    ) -> Result<axum::http::HeaderMap, SidecarError> {
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            "x-bittensor-hotkey",
+            MINER_HOTKEY.parse().map_err(|_| {
+                SidecarError::Protocol("the hotkey is not a header value".to_string())
+            })?,
+        );
+        Ok(headers)
+    }
+
+    async fn verify_request(
+        &self,
+        _method: &str,
+        _target: &str,
+        _headers: &axum::http::HeaderMap,
+        _body: &[u8],
+    ) -> Result<String, AuthError> {
+        Ok(MINER_HOTKEY.to_string())
+    }
+
+    async fn sync_chain(&self, _request: SyncRequest) -> Result<ChainSnapshot, SidecarError> {
+        Err(SidecarError::Protocol(
+            "the sidecar of the test holds no chain".to_string(),
+        ))
+    }
+
+    async fn set_weights(
+        &self,
+        _netuid: u16,
+        _uids: &[u16],
+        _weights: &[f64],
+        _version_key: u64,
+    ) -> Result<SetWeightsOk, SidecarError> {
+        Err(SidecarError::Protocol(
+            "the sidecar of the test sets no weights".to_string(),
+        ))
+    }
+}
+
+/// The request of the tests of the miner client.
+fn miner_request() -> OptimizeRequest {
+    OptimizeRequest {
+        schema_version: SchemaVersion::current(),
+        request_id: uuid::Uuid::new_v4(),
+        task_id: MINER_TASK.to_string(),
+        round_id: 1,
+        deadline_unix_ms: 0,
+        dataset_id: "test".to_string(),
+        ddl: vec!["CREATE TABLE t (a integer)".to_string()],
+        param_specs: Vec::new(),
+        public_params: Vec::new(),
+        result_order: ResultOrder::Ordered,
+        baseline: Solution {
+            rewritten_sql: "SELECT a FROM t".to_string(),
+            new_indexes: Vec::new(),
+        },
+        baseline_plan: None,
+        champion: None,
+        champion_buffers: None,
+        limits: Limits {
+            max_new_indexes: 3,
+            max_sql_bytes: 32_768,
+            statement_timeout_ms: 5_000,
+        },
+    }
+}
+
+/// Start a server that answers every request with the statement, and count the requests.
+async fn start_counting_miner(requests: Arc<AtomicUsize>) -> std::net::SocketAddr {
+    let app = axum::Router::new().route(
+        "/v1/optimize",
+        axum::routing::post(move |request: axum::Json<OptimizeRequest>| {
+            let requests = Arc::clone(&requests);
+            async move {
+                requests.fetch_add(1, Ordering::SeqCst);
+                axum::Json(OptimizeResponse {
+                    schema_version: SchemaVersion::current(),
+                    request_id: request.request_id,
+                    task_id: request.task_id.clone(),
+                    round_id: request.round_id,
+                    solution: Solution {
+                        rewritten_sql: "SELECT a FROM t".to_string(),
+                        new_indexes: Vec::new(),
+                    },
+                    notes: None,
+                })
+            }
+        }),
+    );
+    serve(app).await
+}
+
+/// Start a server that answers with a body above the cap of the client.
+async fn start_oversized_miner() -> std::net::SocketAddr {
+    let app = axum::Router::new().route(
+        "/v1/optimize",
+        axum::routing::post(|_request: axum::Json<OptimizeRequest>| async {
+            let body = "x".repeat(300 * 1024);
+            (
+                [(axum::http::header::CONTENT_TYPE, "application/octet-stream")],
+                body,
+            )
+        }),
+    );
+    serve(app).await
+}
+
+/// Start a server that answers with a redirect.
+async fn start_redirector(location: String) -> std::net::SocketAddr {
+    let app = axum::Router::new().route(
+        "/v1/optimize",
+        axum::routing::post(move |_request: axum::Json<OptimizeRequest>| {
+            let location = location.clone();
+            async move {
+                axum::http::Response::builder()
+                    .status(axum::http::StatusCode::FOUND)
+                    .header(axum::http::header::LOCATION, location)
+                    .body(axum::body::Body::empty())
+                    .expect("the response of the redirect builds")
+            }
+        }),
+    );
+    serve(app).await
+}
+
+/// Serve the application on a free port of the loopback, and return the address.
+async fn serve(app: axum::Router) -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("the listener binds");
+    let address = listener.local_addr().expect("the listener has an address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    address
+}
+
 /// The payload of a case of the corpus.
 fn corpus_payload(name: &str) -> String {
     let corpus = tera_spec_tests::corpus::corpus();
@@ -1969,19 +2136,140 @@ spec_test!(s5_container_has_no_network, {
 });
 
 spec_test!(s5_miner_endpoint_private_ip_rejected, {
-    todo!(
-        "the miner client of section 6.6 (CM-20): a loopback, an RFC 1918, a link-local, and a CGNAT endpoint are a MINER_UNREACHABLE without a connection attempt, unless PGFIN_ALLOW_PRIVATE_MINERS is 1"
+    let runtime = runtime();
+    let requests = Arc::new(AtomicUsize::new(0));
+    let address = runtime.block_on(start_counting_miner(Arc::clone(&requests)));
+    let endpoint = MinerEndpoint {
+        hotkey: MINER_HOTKEY.to_string(),
+        address,
+    };
+
+    // The client refuses the private address before it opens a connection.
+    let client = MinerClient::new(
+        Arc::new(SignerSidecar) as Arc<dyn Sidecar>,
+        false,
+        Duration::from_secs(10),
+    );
+    let failure = runtime
+        .block_on(client.optimize(&endpoint, &miner_request()))
+        .expect_err("the loopback is refused");
+    assert_eq!(
+        failure.reason,
+        RejectReason::MinerUnreachable,
+        "the refusal of a private address is a MINER_UNREACHABLE"
+    );
+    assert!(
+        failure.detail.contains("not public"),
+        "the refusal names the address: {}",
+        failure.detail
+    );
+    assert_eq!(
+        requests.load(Ordering::SeqCst),
+        0,
+        "the client never opened a connection to the miner"
+    );
+
+    // The same holds for the other blocks that no public network routes.
+    for address in [
+        "10.0.0.1:8091",
+        "172.16.0.1:8091",
+        "192.168.1.1:8091",
+        "169.254.1.1:8091",
+        "100.64.0.1:8091",
+        "[::ffff:127.0.0.1]:8091",
+    ] {
+        let endpoint = MinerEndpoint {
+            hotkey: MINER_HOTKEY.to_string(),
+            address: address.parse().expect("the address parses"),
+        };
+        let failure = runtime
+            .block_on(client.optimize(&endpoint, &miner_request()))
+            .expect_err("the private address is refused");
+        assert_eq!(
+            failure.reason,
+            RejectReason::MinerUnreachable,
+            "the refusal of {address} is a MINER_UNREACHABLE"
+        );
+    }
+    assert_eq!(
+        requests.load(Ordering::SeqCst),
+        0,
+        "the client never opened a connection to the miner"
+    );
+
+    // With PGFIN_ALLOW_PRIVATE_MINERS=1 the miner of the loopback is asked.
+    let client = MinerClient::new(
+        Arc::new(SignerSidecar) as Arc<dyn Sidecar>,
+        true,
+        Duration::from_secs(10),
+    );
+    let response = runtime
+        .block_on(client.optimize(&endpoint, &miner_request()))
+        .expect("the miner of the loopback answers");
+    assert_eq!(response.task_id, MINER_TASK);
+    assert_eq!(
+        requests.load(Ordering::SeqCst),
+        1,
+        "the client asked the miner once"
     );
 });
 
 spec_test!(s5_oversized_miner_response_aborted, {
-    todo!(
-        "the miner client of section 6.6 (CM-20): a response above 256 KiB is aborted and is a RESPONSE_INVALID"
+    let runtime = runtime();
+    let address = runtime.block_on(start_oversized_miner());
+    let endpoint = MinerEndpoint {
+        hotkey: MINER_HOTKEY.to_string(),
+        address,
+    };
+    let client = MinerClient::new(
+        Arc::new(SignerSidecar) as Arc<dyn Sidecar>,
+        true,
+        Duration::from_secs(10),
+    );
+
+    let failure = runtime
+        .block_on(client.optimize(&endpoint, &miner_request()))
+        .expect_err("the answer of the miner is too large");
+    assert_eq!(
+        failure.reason,
+        RejectReason::ResponseInvalid,
+        "an answer above the cap is a RESPONSE_INVALID"
+    );
+    assert!(
+        failure.detail.contains("larger than"),
+        "the refusal names the cap: {}",
+        failure.detail
     );
 });
 
 spec_test!(s5_redirect_not_followed, {
-    todo!("the miner client of section 6.6 (CM-20): a 302 from a miner is a MINER_HTTP_ERROR");
+    let runtime = runtime();
+    let followed = Arc::new(AtomicUsize::new(0));
+    let target = runtime.block_on(start_counting_miner(Arc::clone(&followed)));
+    let address = runtime.block_on(start_redirector(format!("http://{target}/v1/optimize")));
+    let endpoint = MinerEndpoint {
+        hotkey: MINER_HOTKEY.to_string(),
+        address,
+    };
+    let client = MinerClient::new(
+        Arc::new(SignerSidecar) as Arc<dyn Sidecar>,
+        true,
+        Duration::from_secs(10),
+    );
+
+    let failure = runtime
+        .block_on(client.optimize(&endpoint, &miner_request()))
+        .expect_err("the redirect is not followed");
+    assert_eq!(
+        failure.reason,
+        RejectReason::MinerHttpError,
+        "a redirect is a MINER_HTTP_ERROR"
+    );
+    assert_eq!(
+        followed.load(Ordering::SeqCst),
+        0,
+        "the client never followed the redirect"
+    );
 });
 
 spec_test!(s5_failure_attribution, {

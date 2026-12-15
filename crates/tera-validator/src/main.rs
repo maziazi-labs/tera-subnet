@@ -2,20 +2,29 @@
 //!
 //! Specification: Dokumentasi.md section 6.5, section 6.6, and section 8.4. Work lane: lane:sandbox and lane:chain. Built by CM-16, CM-20, CM-21.
 //!
-//! The walking skeleton (CM-05) runs one round: it signs one request to one miner
-//! through its sidecar, and it submits the weights of the round through the same
-//! sidecar.
+//! The validator runs one round: it reads the metagraph through its sidecar, it asks
+//! every miner of the subnet, it measures the answers in the sandbox, it scores them,
+//! it ratchets the champion of the task, it writes the record of the round, and it
+//! submits the weights of the round through the sidecar.
 
-use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tera_core::config::{deadline_block, round_id as round_of_block, task_for_round};
+use tera_core::types::RoundRecord;
+use tera_sandbox::{DockerSandbox, Sandbox};
 use tera_sidecar_client::{Sidecar, UdsSidecar};
 use tera_validator::config::ValidatorConfig;
+use tera_validator::evaluator::Evaluator;
 use tera_validator::miner_client::MinerClient;
-use tera_validator::round::RoundRunner;
+use tera_validator::round::{ChainReader, RoundRunner, SidecarChain};
+use tera_validator::store::Store;
+use tera_validator::tasks::EmbeddedTasks;
 use tera_validator::weights::WeightSetter;
+
+/// The time budget of the reader of the sandbox, in milliseconds.
+const READER_TIMEOUT_MS: u32 = 30_000;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -48,7 +57,7 @@ async fn main() -> ExitCode {
         ping.hotkey_ss58, ping.sdk_version
     );
 
-    let setter = WeightSetter::new(Arc::clone(&sidecar), config.netuid);
+    let setter = Arc::new(WeightSetter::new(Arc::clone(&sidecar), config.netuid));
     if let Err(error) = setter.assert_ready().await {
         eprintln!("tera-validator: the chain would refuse the weights: {error}");
         return ExitCode::from(1);
@@ -58,61 +67,116 @@ async fn main() -> ExitCode {
         setter.scoring_version()
     );
 
+    let chain: Arc<dyn ChainReader> = Arc::new(SidecarChain::new(Arc::clone(&sidecar)));
+    let snapshot = match chain.snapshot(config.netuid, &[]).await {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            eprintln!("tera-validator: the chain did not answer: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let round_id = round_of_block(snapshot.block);
+    let task_id = task_for_round(round_id);
+    println!("tera-validator: the chain is in the round {round_id}, task {task_id}");
+
+    let image = match sandbox_image(&config, task_id) {
+        Ok(image) => image,
+        Err(error) => {
+            eprintln!("tera-validator: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let sandbox: Arc<dyn Sandbox> = Arc::new(DockerSandbox::new(image, READER_TIMEOUT_MS));
+    let evaluator = Arc::new(Evaluator::new(sandbox));
+
     let client = Arc::new(MinerClient::new(
         Arc::clone(&sidecar),
         config.allow_private_miners,
-        Duration::from_millis(config.miner_timeout_ms),
+        request_budget(snapshot.block, round_id, config.miner_timeout_ms),
     ));
     let runner = RoundRunner::new(
-        Arc::clone(&sidecar),
+        chain,
         client,
+        evaluator,
+        setter,
+        Store::new(&config.store_dir),
+        Arc::new(EmbeddedTasks::new()),
         config.netuid,
-        config.target.clone(),
-    );
+    )
+    .with_owner_hotkey(config.owner_hotkey.clone());
 
-    let outcome = match runner.run().await {
-        Ok(outcome) => outcome,
+    let record = match runner.run(round_id).await {
+        Ok(record) => record,
         Err(error) => {
             eprintln!("tera-validator: the round failed: {error}");
             return ExitCode::from(1);
         }
     };
-    println!(
-        "tera-validator: round {} task {}",
-        outcome.round_id, outcome.task_id
-    );
-    println!(
-        "tera-validator: signed round trip to {} at {} request_id {} in {} ms",
-        outcome.endpoint.hotkey,
-        outcome.endpoint.address,
-        outcome.request_id,
-        outcome.duration.as_millis()
-    );
 
-    let mut weights = BTreeMap::new();
-    weights.insert(outcome.endpoint.hotkey.clone(), 1.0_f64);
-    let result = setter.submit(&weights).await;
-    if !result.ok {
-        let code = result.error_code.unwrap_or_else(|| "unknown".to_string());
-        if code == "RATE_LIMITED" {
-            // The chain refuses a second set of weights before the rate limit has
-            // passed; the round itself is through (section 6.6).
-            println!(
-                "tera-validator: set_weights skipped, the rate limit of the chain has not passed"
-            );
-            return ExitCode::SUCCESS;
-        }
-        eprintln!("tera-validator: set_weights failed: {code}");
-        return ExitCode::from(1);
-    }
     println!(
-        "tera-validator: set_weights accepted at block {} for the hotkey {} with the version key {}",
-        result
-            .block
-            .map_or_else(|| "unknown".to_string(), |block| block.to_string()),
-        outcome.endpoint.hotkey,
-        setter.scoring_version()
+        "tera-validator: round {} task {} with {} answers",
+        record.round_id,
+        record.task_id,
+        record.entries.len()
     );
+    println!(
+        "tera-validator: public seed {}, result seed {}",
+        record.public_seed_hex, record.result_seed_hex
+    );
+    report(&record);
 
     ExitCode::SUCCESS
+}
+
+/// Tell what the round of the validator did.
+fn report(record: &RoundRecord) {
+    match record.champion_after.as_ref() {
+        Some(champion) => println!(
+            "tera-validator: the champion of the task {} holds {} rows since the round {}",
+            champion.task_id, champion.r, champion.round_id
+        ),
+        None => println!("tera-validator: the task holds no champion"),
+    }
+    match record.submitted.as_ref() {
+        Some(submitted) if submitted.ok => println!(
+            "tera-validator: set_weights accepted at block {}",
+            submitted
+                .block
+                .map_or_else(|| "unknown".to_string(), |block| block.to_string())
+        ),
+        Some(submitted) => println!(
+            "tera-validator: set_weights refused: {}",
+            submitted
+                .error_code
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string())
+        ),
+        None => println!("tera-validator: set_weights skipped"),
+    }
+    if record.late_start {
+        println!("tera-validator: the validator started after the deadline block");
+    }
+}
+
+/// The time budget of one request to a miner.
+///
+/// The section 6.6 asks for the time that is left until the deadline block of the round:
+/// the miner has the rest of the collection window to answer. The budget of the operator
+/// is the floor of it, so a request is never cut shorter than the operator asks for.
+fn request_budget(block: u64, round_id: u64, miner_timeout_ms: u64) -> Duration {
+    let window = tera_validator::round::collect_budget(block, deadline_block(round_id));
+    window.max(Duration::from_millis(miner_timeout_ms))
+}
+
+/// The image of the sandbox of the round.
+///
+/// The operator may pin the image with `PGFIN_SANDBOX_IMAGE`; without it the image of
+/// the family of the task is used, as the section 8.8 asks.
+fn sandbox_image(config: &ValidatorConfig, task_id: &str) -> Result<String, String> {
+    if let Some(image) = config.sandbox_image.as_ref() {
+        return Ok(image.clone());
+    }
+    let family = tera_sandbox::family_of_task(task_id)
+        .ok_or_else(|| format!("the task {task_id} has no family of images"))?;
+    Ok(tera_sandbox::image::local_image_ref(family))
 }

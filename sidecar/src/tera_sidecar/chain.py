@@ -8,9 +8,36 @@ test needs a node.
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Callable
 from typing import Any, Protocol
 
 import bittensor as bt
+
+_TRANSPORT_ERROR_NAMES = frozenset(
+    {
+        "ConnectionClosed",
+        "ConnectionClosedError",
+        "ConnectionClosedOK",
+        "ConnectTimeout",
+        "InvalidMessage",
+        "InvalidStatusCode",
+        "ReadTimeout",
+        "WebSocketException",
+        "MaxRetriesExceeded",
+        "RpcConnectionError",
+    }
+)
+"""The names of the exceptions that mean a broken connection.
+
+`websockets` is only an indirect dependency of `bittensor`, so the names of the
+exceptions are matched instead of importing the package. The SDK of the chain wraps a
+socket that died into `RpcConnectionError` and into `MaxRetriesExceeded`, and the
+detail of that error names the blocks that were sent, so it holds no word of
+`_TRANSPORT_WORDS`.
+"""
+
+_TRANSPORT_WORDS = ("websocket", "connection", "disconnect", "timed out", "not connected")
+"""The words of a message that mean a broken connection."""
 
 
 class ChainError(Exception):
@@ -86,6 +113,40 @@ def _hyperparameters(metagraph: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _causes(error: BaseException) -> list[BaseException]:
+    """The error and the errors that caused it."""
+    chain: list[BaseException] = []
+    current: BaseException | None = error
+    while current is not None and current not in chain:
+        chain.append(current)
+        current = current.__cause__ or current.__context__
+    return chain
+
+
+def _is_transport_item(error: BaseException) -> bool:
+    """Tell whether one error is a broken connection.
+
+    A transport error is a socket error (`OSError`, `ConnectionError`, `TimeoutError`),
+    an exception named like the ones of `websockets`, or an error whose message talks
+    about a websocket, a connection or a disconnect.
+    """
+    if isinstance(error, (OSError, ConnectionError, TimeoutError)):
+        return True
+    if type(error).__name__ in _TRANSPORT_ERROR_NAMES:
+        return True
+    text = str(error).lower()
+    return any(word in text for word in _TRANSPORT_WORDS)
+
+
+def _is_transport_error(error: BaseException) -> bool:
+    """Tell whether an error and its causes mean a broken connection.
+
+    The causes are read too, because the SDK wraps the failure of the socket in an
+    error of its own.
+    """
+    return any(_is_transport_item(item) for item in _causes(error))
+
+
 class SubtensorChain:
     """The chain of the live sidecar."""
 
@@ -97,20 +158,49 @@ class SubtensorChain:
         """The wallet that signs the weights."""
         self._subtensor = bt.Subtensor(network=network)
 
-    def snapshot(self, netuid: int, block_hashes: list[int]) -> dict[str, Any]:
-        """Return the state of a subnet and the hashes of the requested blocks.
+    def _reconnect(self) -> None:
+        """Open the connection to the chain again.
 
         # Errors
 
-        Raises `ChainError` when the chain does not answer.
+        Raises `ChainError` when the chain cannot be opened.
         """
         try:
-            metagraph = self._subtensor.read("metagraph", netuid=netuid)
-            block = int(self._subtensor.block)
-            finalized_block = int(self._subtensor.finalized_block)
-            hashes = {str(number): _block_hash(self._subtensor, number) for number in block_hashes}
-        except Exception as error:  # the chain raises many types
+            self._subtensor = bt.Subtensor(network=self.network)
+        except Exception as error:
             raise ChainError(str(error)) from error
+
+    def _call(self, action: Callable[[object], object]) -> object:
+        """Run the action on the chain and retry it once on a fresh connection.
+
+        The connection of a long run dies when it stays idle for days. A transport
+        error, a broken socket or a closed websocket, means that the connection is
+        gone: the chain is opened again and the action runs a second time. Any other
+        error, a rejected weight submission for example, is a refusal of the chain
+        and is never retried.
+
+        # Errors
+
+        Raises `ChainError` when the action fails, and when it fails again after the
+        chain was opened again.
+        """
+        try:
+            return action(self._subtensor)
+        except Exception as error:
+            if not _is_transport_error(error):
+                raise ChainError(str(error)) from error
+        self._reconnect()
+        try:
+            return action(self._subtensor)
+        except Exception as error:
+            raise ChainError(str(error)) from error
+
+    def _snapshot(self, subtensor: object, netuid: int, block_hashes: list[int]) -> dict[str, Any]:
+        """Read the state of a subnet from one connection."""
+        metagraph = subtensor.read("metagraph", netuid=netuid)
+        block = int(subtensor.block)
+        finalized_block = int(subtensor.finalized_block)
+        hashes = {str(number): _block_hash(subtensor, number) for number in block_hashes}
         return {
             "block": block,
             "finalized_block": finalized_block,
@@ -123,10 +213,24 @@ class SubtensorChain:
             },
         }
 
+    def snapshot(self, netuid: int, block_hashes: list[int]) -> dict[str, Any]:
+        """Return the state of a subnet and the hashes of the requested blocks.
+
+        A dead connection is opened again and the read runs a second time.
+
+        # Errors
+
+        Raises `ChainError` when the chain does not answer.
+        """
+        return self._call(lambda subtensor: self._snapshot(subtensor, netuid, block_hashes))
+
     def set_weights(
         self, netuid: int, uids: list[int], weights: list[float], version_key: int
     ) -> dict[str, Any]:
         """Submit the weights of a round.
+
+        A dead connection is opened again and the submission runs a second time. A
+        chain that refuses the weights is never retried.
 
         # Errors
 
@@ -138,9 +242,6 @@ class SubtensorChain:
             weights=weights,
             version_key=version_key,
         )
-        try:
-            result = self._subtensor.execute(intent, self._wallet)
-        except Exception as error:  # the chain raises many types
-            raise ChainError(str(error)) from error
+        result = self._call(lambda subtensor: subtensor.execute(intent, self._wallet))
         block = getattr(result, "block", None)
         return {"ok": True, "block": None if block is None else int(block)}
