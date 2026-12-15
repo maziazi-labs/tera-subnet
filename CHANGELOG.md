@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-rc.1](https://github.com/maziazi-labs/tera-subnet/compare/v0.3.0...v1.0.0-rc.1) (2026-12-15)
+
+
+### Features
+
+* **empirical:** the three-arm harness and the unified results schema ([#93](https://github.com/maziazi-labs/tera-subnet/issues/93)) ([fb47ea1](https://github.com/maziazi-labs/tera-subnet/commit/fb47ea12b517aec3a92e5725a636bbb1200859ba)), refs [#23](https://github.com/maziazi-labs/tera-subnet/issues/23)
+* **validator:** miner client with SSRF limits, round runner ([#95](https://github.com/maziazi-labs/tera-subnet/issues/95)) ([04cae04](https://github.com/maziazi-labs/tera-subnet/commit/04cae042d5f35953e06115efab408ee3a05955bd))
+
+
+### Bug Fixes
+
+* **validator:** the addresses that hide an IPv4, the answer of another request, and the gate of a candidate that did not improve ([#104](https://github.com/maziazi-labs/tera-subnet/issues/104)) ([9d6a54c](https://github.com/maziazi-labs/tera-subnet/commit/9d6a54c73dab14aeeac1dc5b478cc10efce4ef18))
+
+
+### Documentation
+
+* **release:** reference pages, whitepaper, and 1.0.0 gate ([#105](https://github.com/maziazi-labs/tera-subnet/issues/105)) ([8ae34a4](https://github.com/maziazi-labs/tera-subnet/commit/8ae34a43f02b62784f81949e40ed7e9b5460db4e)), refs [#24](https://github.com/maziazi-labs/tera-subnet/issues/24) [#87](https://github.com/maziazi-labs/tera-subnet/issues/87)
+
 ## [0.3.0](https://github.com/maziazi-labs/tera-subnet/compare/v0.2.0...v0.3.0) (2026-12-14)
 
 

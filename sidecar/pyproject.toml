@@ -1,6 +1,6 @@
 [project]
 name = "tera-sidecar"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 description = "The Python sidecar of tera-subnet: five commands, no scoring, no policy."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

@@ -1581,7 +1581,7 @@ dependencies = [
 
 [[package]]
 name = "tera-cli"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "async-trait",
  "reqwest",
@@ -1600,7 +1600,7 @@ dependencies = [
 
 [[package]]
 name = "tera-core"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "schemars",
  "serde",
@@ -1611,7 +1611,7 @@ dependencies = [
 
 [[package]]
 name = "tera-miner"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1630,7 +1630,7 @@ dependencies = [
 
 [[package]]
 name = "tera-sandbox"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "async-trait",
  "rusqlite",
@@ -1643,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "tera-scoring"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "blake2",
  "libm",
@@ -1652,7 +1652,7 @@ dependencies = [
 
 [[package]]
 name = "tera-sidecar-client"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1665,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "tera-spec-tests"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1687,7 +1687,7 @@ dependencies = [
 
 [[package]]
 name = "tera-sql"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "pg_query",
  "prost",
@@ -1698,7 +1698,7 @@ dependencies = [
 
 [[package]]
 name = "tera-tasks"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "blake2",
  "serde",
@@ -1710,7 +1710,7 @@ dependencies = [
 
 [[package]]
 name = "tera-validator"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -2214,7 +2214,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.3.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "schemars",
  "serde_json",
