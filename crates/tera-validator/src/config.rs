@@ -7,6 +7,9 @@ use thiserror::Error;
 /// The name of the socket of the sidecar inside the runtime directory.
 pub const SOCKET_NAME: &str = "sidecar.sock";
 
+/// The name of the directory of the store inside the runtime directory.
+pub const STORE_DIR_NAME: &str = "store";
+
 /// The time budget of one request to a miner, in milliseconds.
 pub const DEFAULT_MINER_TIMEOUT_MS: u64 = 30_000;
 
@@ -43,6 +46,12 @@ pub struct ValidatorConfig {
     pub allow_private_miners: bool,
     /// The time budget of one request to a miner, in milliseconds.
     pub miner_timeout_ms: u64,
+    /// The hotkey of the owner of the subnet, who is no candidate of a round.
+    pub owner_hotkey: Option<String>,
+    /// The directory of the records of the rounds, of the champions, and of the average.
+    pub store_dir: PathBuf,
+    /// The image of the sandbox of the round.
+    pub sandbox_image: Option<String>,
 }
 
 impl ValidatorConfig {
@@ -70,6 +79,12 @@ impl ValidatorConfig {
         };
         let miner_timeout_ms =
             optional_number("PGFIN_MINER_TIMEOUT_MS")?.unwrap_or(DEFAULT_MINER_TIMEOUT_MS);
+        let owner_hotkey = optional("PGFIN_OWNER_HOTKEY")?;
+        let store_dir = match optional("PGFIN_STORE_DIR")? {
+            Some(store_dir) => PathBuf::from(store_dir),
+            None => PathBuf::from(&runtime_dir).join(STORE_DIR_NAME),
+        };
+        let sandbox_image = optional("PGFIN_SANDBOX_IMAGE")?;
         Ok(Self {
             network,
             netuid,
@@ -77,6 +92,9 @@ impl ValidatorConfig {
             target,
             allow_private_miners,
             miner_timeout_ms,
+            owner_hotkey,
+            store_dir,
+            sandbox_image,
         })
     }
 }

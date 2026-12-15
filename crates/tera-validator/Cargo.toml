@@ -19,6 +19,7 @@ path = "src/lib.rs"
 
 [dependencies]
 async-trait = "0.1"
+blake2 = { version = "0.10", default-features = false }
 http = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json"] }
 serde = { version = "1", features = ["derive"] }
@@ -32,6 +33,7 @@ tera-sql = { path = "../tera-sql" }
 tera-tasks = { path = "../tera-tasks" }
 thiserror = "2"
 tokio = { version = "1.54", features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+toml = "1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]

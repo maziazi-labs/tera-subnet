@@ -5,7 +5,7 @@
 //! follows no redirect, it reads at most 256 KiB, and it signs a fresh nonce for
 //! every attempt through the sidecar.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -180,30 +180,175 @@ impl MinerClient {
 }
 
 /// Whether the address may be reached from outside, as section 6.6 asks.
+///
+/// An address that carries an IPv4 address inside an IPv6 one is judged by that address, so
+/// `::ffff:127.0.0.1` is the loopback it hides. The documentation and the benchmark blocks are
+/// never routed on a public network, so they are refused like a private address.
 #[must_use]
 pub fn is_public(address: IpAddr) -> bool {
     match address {
-        IpAddr::V4(v4) => {
-            !v4.is_loopback()
-                && !v4.is_private()
-                && !v4.is_link_local()
-                && !v4.is_multicast()
-                && !v4.is_unspecified()
-                && !v4.is_broadcast()
-                && !is_cgnat(v4)
-        }
-        IpAddr::V6(v6) => {
-            !v6.is_loopback()
-                && !v6.is_unique_local()
-                && !v6.is_unicast_link_local()
-                && !v6.is_multicast()
-                && !v6.is_unspecified()
-        }
+        IpAddr::V4(v4) => is_public_v4(v4),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => is_public_v4(v4),
+            None => is_public_v6(v6),
+        },
     }
+}
+
+/// Whether the IPv4 address may be reached from outside.
+fn is_public_v4(v4: Ipv4Addr) -> bool {
+    !v4.is_loopback()
+        && !v4.is_private()
+        && !v4.is_link_local()
+        && !v4.is_multicast()
+        && !v4.is_unspecified()
+        && !v4.is_broadcast()
+        && !is_cgnat(v4)
+        && !is_reserved_v4(v4)
+}
+
+/// Whether the IPv6 address may be reached from outside.
+fn is_public_v6(v6: Ipv6Addr) -> bool {
+    !v6.is_loopback()
+        && !v6.is_unique_local()
+        && !v6.is_unicast_link_local()
+        && !v6.is_multicast()
+        && !v6.is_unspecified()
+        && !is_reserved_v6(v6)
 }
 
 /// Whether the address is in the range 100.64.0.0/10, the carrier grade NAT.
 fn is_cgnat(address: Ipv4Addr) -> bool {
     let octets = address.octets();
     octets[0] == 100 && (octets[1] & 0b1100_0000) == 0b0100_0000
+}
+
+/// Whether the IPv4 address is in a block that no public network routes.
+///
+/// The block holds the addresses of the documentation of RFC 5737, the benchmark block of
+/// RFC 2544, the assignments of RFC 6890, and the reserved block of RFC 1112.
+fn is_reserved_v4(address: Ipv4Addr) -> bool {
+    let octets = address.octets();
+    let first = octets[0];
+    let second = octets[1];
+    let third = octets[2];
+    // 0.0.0.0/8, "this network".
+    first == 0
+        // 192.0.0.0/24, the assignments of the IETF.
+        || (first == 192 && second == 0 && third == 0)
+        // 192.0.2.0/24, the documentation of RFC 5737.
+        || (first == 192 && second == 0 && third == 2)
+        // 198.18.0.0/15, the benchmark of RFC 2544.
+        || (first == 198 && (second == 18 || second == 19))
+        // 198.51.100.0/24, the documentation of RFC 5737.
+        || (first == 198 && second == 51 && third == 100)
+        // 203.0.113.0/24, the documentation of RFC 5737.
+        || (first == 203 && second == 0 && third == 113)
+        // 240.0.0.0/4, the reserved block of RFC 1112.
+        || (240..=255).contains(&first)
+}
+
+/// Whether the IPv6 address is in a block that no public network routes.
+///
+/// The block holds the documentation of RFC 3849, the benchmark of RFC 5180, and the
+/// discard-only block of RFC 6666.
+fn is_reserved_v6(address: Ipv6Addr) -> bool {
+    let segments = address.segments();
+    // 100::/64, the discard-only block.
+    if segments[0] == 0x0100 && segments[1..4].iter().all(|part| *part == 0) {
+        return true;
+    }
+    // 2001:db8::/32, the documentation of RFC 3849.
+    if segments[0] == 0x2001 && segments[1] == 0x0db8 {
+        return true;
+    }
+    // 2001:2::/48, the benchmark of RFC 5180.
+    if segments[0] == 0x2001 && segments[1] == 0x0002 && segments[2] == 0 {
+        return true;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    use super::{MAX_RESPONSE_BYTES, is_public};
+
+    /// Whether the address is refused as a private one.
+    fn refused(address: &str) -> bool {
+        !is_public(address.parse::<IpAddr>().expect("the address parses"))
+    }
+
+    #[test]
+    fn the_private_addresses_are_refused() {
+        for address in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.1.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::1",
+            "fc00::1",
+            "fe80::1",
+            "ff02::1",
+        ] {
+            assert!(refused(address), "the address {address} is refused");
+        }
+    }
+
+    #[test]
+    fn an_ipv4_mapped_address_is_judged_by_the_address_it_hides() {
+        assert!(refused("::ffff:127.0.0.1"), "the loopback is refused");
+        assert!(refused("::ffff:10.0.0.1"), "the private address is refused");
+        assert!(
+            refused("::ffff:192.168.1.1"),
+            "the private address is refused"
+        );
+        assert!(
+            !refused("::ffff:93.184.216.34"),
+            "a public address stays public"
+        );
+    }
+
+    #[test]
+    fn the_documentation_and_the_benchmark_blocks_are_refused() {
+        for address in [
+            "192.0.2.1",
+            "198.51.100.1",
+            "203.0.113.1",
+            "198.18.0.1",
+            "198.19.255.255",
+            "240.0.0.1",
+            "2001:db8::1",
+            "2001:2::1",
+            "100::1",
+        ] {
+            assert!(refused(address), "the address {address} is refused");
+        }
+    }
+
+    #[test]
+    fn the_public_addresses_stay_public() {
+        for address in ["93.184.216.34", "8.8.8.8", "2606:2800:220:1::1"] {
+            assert!(!refused(address), "the address {address} stays public");
+        }
+    }
+
+    #[test]
+    fn the_mapped_address_is_the_address_it_hides() {
+        let v4 = Ipv4Addr::LOCALHOST;
+        let v6 = Ipv6Addr::new(0, 0, 0, 0, 0, 0xffff, 0x7f00, 0x0001);
+        assert_eq!(v6.to_ipv4_mapped(), Some(v4));
+        assert!(!is_public(IpAddr::V6(v6)));
+    }
+
+    #[test]
+    fn the_answer_of_a_miner_holds_at_most_256_kib() {
+        assert_eq!(MAX_RESPONSE_BYTES, 256 * 1024);
+    }
 }

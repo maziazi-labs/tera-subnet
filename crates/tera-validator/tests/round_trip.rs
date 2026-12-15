@@ -19,7 +19,7 @@ use tera_sidecar_client::{
     SyncRequest,
 };
 use tera_validator::miner_client::MinerClient;
-use tera_validator::round::RoundRunner;
+use tera_validator::skeleton::SkeletonRunner;
 use tera_validator::weights::WeightSetter;
 
 /// The hotkey of the validator.
@@ -221,7 +221,7 @@ async fn the_validator_signs_one_request_and_the_miner_answers() {
         true,
         Duration::from_secs(10),
     ));
-    let runner = RoundRunner::new(
+    let runner = SkeletonRunner::new(
         Arc::clone(&sidecar) as Arc<dyn Sidecar>,
         client,
         1,
