@@ -90,6 +90,12 @@ pub struct Candidate {
     pub solution: Solution,
     /// The profile of the miner that answered.
     pub profile: String,
+    /// Whether the answer is the fallback of the miner and not the answer of the model.
+    ///
+    /// The miner that never passed the guard answers the anchor, the way the `llm_loop`
+    /// strategy of the miner falls back to the baseline. Such an answer is not the answer
+    /// of the model, so the report of the run does not count it as an equivalent answer.
+    pub fallback: bool,
 }
 
 /// The run of one arm.
@@ -158,6 +164,11 @@ pub async fn run(
                 let remaining = budget.tokens - spent;
                 let left = count - index;
                 let share = Budget::of_remaining(remaining, left);
+                // A miner that cannot pay for the prompt of its first call has no answer,
+                // so the arm keeps its budget for the miners that can.
+                if share.tokens < prompt_cost_of(request, profile_of(index)) {
+                    continue;
+                }
                 let answer = loop_of(client, request, profile_of(index), share, &ledger).await?;
                 candidates.push(answer);
             }
@@ -170,6 +181,18 @@ pub async fn run(
         tokens: spent.tokens(),
         calls: spent.calls,
     })
+}
+
+/// The tokens the prompt of one call costs, before the call is made.
+///
+/// The prompt carries the schema and the anchor of the task, and the harness counts it
+/// against the allowance of the arm before the call, so that an arm never spends more than
+/// its allowance.
+#[must_use]
+pub fn prompt_cost_of(request: &OptimizeRequest, profile: StrategyProfile) -> u64 {
+    let prompt = prompt_of(request, profile, "");
+    crate::empirical::model::estimate_tokens(&prompt.system)
+        + crate::empirical::model::estimate_tokens(&prompt.user)
 }
 
 /// The loop of one miner: the model answers, and the guard repairs the answer.
@@ -187,18 +210,26 @@ async fn loop_of(
 ) -> Result<Candidate, ModelError> {
     let before = ledger.snapshot();
     let mut feedback = String::new();
-    for _ in 0..budget.calls {
+    for call in 0..budget.calls {
         let spent = ledger.since(before).tokens();
         if spent >= budget.tokens {
             break;
         }
         let room = budget.tokens.saturating_sub(spent);
+        let prompt = prompt_of(request, profile, &feedback);
+        let prompt_cost = crate::empirical::model::estimate_tokens(&prompt.system)
+            + crate::empirical::model::estimate_tokens(&prompt.user);
+        // The arm keeps the tokens of its prompt in mind before it calls the model, so that
+        // a call never carries the arm over its allowance. The first call is always made,
+        // because an arm that never calls the model has no answer at all.
+        if call > 0 && room < prompt_cost {
+            break;
+        }
         let cap = budget
             .per_call()
-            .min(room)
+            .min(room.saturating_sub(prompt_cost))
             .min(u64::from(MAX_TOKENS_PER_REQUEST))
             .max(1);
-        let prompt = prompt_of(request, profile, &feedback);
         let answer = client
             .complete(&prompt, u32::try_from(cap).unwrap_or(u32::MAX))
             .await?;
@@ -208,6 +239,7 @@ async fn loop_of(
                     return Ok(Candidate {
                         solution: candidate,
                         profile: profile.as_str().to_string(),
+                        fallback: false,
                     });
                 }
                 Err(detail) => feedback = detail,
@@ -218,6 +250,7 @@ async fn loop_of(
     Ok(Candidate {
         solution: request.baseline.clone(),
         profile: profile.as_str().to_string(),
+        fallback: true,
     })
 }
 

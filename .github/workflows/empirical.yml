@@ -50,15 +50,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
-      # The files of the tasks that a previous run already measured. The key holds the tasks
-      # and the miners of the run, so that a run of another plan never resumes the tasks of
-      # this one.
+      # The files of the tasks that a previous run already measured. The key holds the tasks,
+      # the miners, and the allowance of the run, so that a run of another plan never resumes
+      # the tasks of this one.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: benchmarks/empirical/runs
-          key: empirical-${{ inputs.tasks }}-${{ inputs.miners }}-${{ github.sha }}
+          key: empirical-${{ inputs.tasks }}-${{ inputs.miners }}-${{ inputs.budget_tokens }}-${{ github.sha }}
           restore-keys: |
-            empirical-${{ inputs.tasks }}-${{ inputs.miners }}-
+            empirical-${{ inputs.tasks }}-${{ inputs.miners }}-${{ inputs.budget_tokens }}-
 
       - name: The provider and the model of the run
         id: model
@@ -96,17 +96,15 @@ jobs:
               *) families="${families:+$families }$family" ;;
             esac
           done
-          first=""
+          digests=""
           for family in $families; do
             docker build -t "tera-sandbox-${family}:local" --build-arg FAMILY="$family" \
               -f deploy/sandbox/Dockerfile.template deploy/
-            if [ -z "$first" ]; then
-              first="$family"
-            fi
+            family_digest="$(docker image inspect --format '{{.Id}}' "tera-sandbox-${family}:local")"
+            digests="${digests:+$digests,}${family}=${family_digest}"
           done
-          digest="$(docker image inspect --format '{{.Id}}' "tera-sandbox-${first}:local")"
           echo "families=$families" >> "$GITHUB_OUTPUT"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "digests=$digests" >> "$GITHUB_OUTPUT"
 
       - name: The run of the three arms
         run: |
@@ -120,7 +118,7 @@ jobs:
             --model "${{ steps.model.outputs.model }}" \
             --price-per-million 0 \
             --chain-seed 544552412d5355424e45542d32332101 \
-            --image-digest "${{ steps.images.outputs.digest }}" \
+            --image-digest "${{ steps.images.outputs.digests }}" \
             --out benchmarks/results.json
 
       - name: The file of the results

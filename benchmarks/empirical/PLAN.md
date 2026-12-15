@@ -73,11 +73,18 @@ spend the same number of tokens: 24 000 tokens for every arm of every task. The 
 the allowance, and the file of the results publishes the tokens that every arm really spent,
 so the reader can check the equality of the budgets instead of taking it on trust. The prompt
 of every call counts against the allowance of the arm, so an arm that calls the model many
-times spends its allowance on the prompts as well as on the answers.
+times spends its allowance on the prompts as well as on the answers. The allowance is checked
+before every call after the first one, because an arm always answers at least once: an arm
+whose allowance cannot pay for one prompt spends more than the allowance, and the file of the
+results publishes what it really spent. A miner whose share cannot pay for the prompt of the
+task does not run, and the file of the results publishes the number of the answers that the
+arm really produced.
 
 ### Arm 1: `one_shot_llm`
 
-One call of the model. The call carries the whole budget of the arm as its answer.
+One call of the model. The answer of the call carries at most 4 096 tokens, the limit of one
+request of the protocol of section 6.8, so the arm of one call spends less than its allowance
+and the file of the results publishes what it spent.
 
 ### Arm 2: `agent_loop`
 
@@ -114,6 +121,12 @@ The best answer of the arm is the equivalent answer that read the fewest blocks.
 answers are none of them equivalent keeps its best answer anyway, so that the report shows the
 truth and never hides a failed arm.
 
+The answer of a miner that never passed the guard is the anchor of the task, the way the
+`llm_loop` strategy of the miner falls back to the baseline. That answer is not the answer of
+the model, so the run counts it in `n` and never as an equivalent answer: an arm that the model
+never answered reports a share of zero. The refusals of the loop are the attempts of one answer,
+not answers of their own; the answer of an arm is the one its agent or its miner submits.
+
 ## 6. The prompt
 
 The prompt of every call of every arm is the prompt of section 6.8. It names the speciality of
@@ -132,10 +145,10 @@ The measurement is the work of the evaluator of the validator and of the sandbox
 - every answer of every arm is measured the same way;
 - an answer is equivalent when it returns the rows of the anchor on the sets of the parameters.
 
-The tasks of the plan come from two families, so the run builds one image per family. The file
-of the results holds one digest at the top: the digest of the image of the family of the first
-task of the run. The lock of every task holds the digest of the image of its own family, and
-the reader who needs the digest of a task reads it there.
+The tasks of the plan come from two families, so the run builds one image per family. Every
+task is measured in the image of its own family, and the run records the digest of that image:
+the digest of the first task of the run is the one at the top of the file of the results, and
+the lock of every task holds the digest of the image of its own family.
 
 The Buffer I/O of a plan is the sum of the shared blocks it hit, the shared blocks it read, the
 blocks it read from the temporary files, and the blocks it wrote into the temporary files. The
@@ -209,7 +222,8 @@ tera-finops empirical \
 The workflow `.github/workflows/empirical.yml` runs the same command with the keys of the
 repository. It takes the number of the miners of arm 3 as an input, so the run of the plan is
 two dispatches of the same tasks: one with five miners and one with ten. Every dispatch writes
-its own file of results and keeps its own files of the resume.
+its own file of results and keeps its own files of the resume; the two dispatches write the same
+path of the workspace, so the file of a dispatch is the artefact of that dispatch.
 
 Every task writes its own file under `benchmarks/empirical/runs`, and a run that starts again
 reads the files it already wrote. A run that the runner of GitHub Actions stops never loses

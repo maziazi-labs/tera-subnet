@@ -233,7 +233,9 @@ fn print_help() {
     println!("  --price-per-million <USD> the price of a million tokens; the default is 0");
     println!("  --chain-seed <HEX>       the seed of the chain of the run, sixteen bytes");
     println!("  --image <IMAGE>          the image of the sandbox of the run");
-    println!("  --image-digest <SHA256>  the digest of the image of the sandbox");
+    println!(
+        "  --image-digest <SHA256>  the digest of the image, or a list of family=digest pairs"
+    );
     println!("  --fake                   answer without a key and without a container");
     println!("  --dry-run                write the plan of the run and stop");
 }
@@ -271,7 +273,7 @@ fn seed_of(value: Option<&str>) -> Result<[u8; 16], String> {
     let Some(text) = value else {
         return Ok(DEFAULT_CHAIN_SEED);
     };
-    if text.len() != 32 {
+    if text.len() != 32 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err("the seed of the chain is sixteen bytes of hexadecimal".to_string());
     }
     let mut seed = [0_u8; 16];
@@ -382,6 +384,18 @@ mod tests {
     fn the_empirical_seed_of_the_chain_refuses_a_short_one() {
         let refusal =
             Config::parse(&args_of(&["--chain-seed", "5445"])).expect_err("the seed is refused");
+        assert!(
+            refusal.contains("sixteen bytes"),
+            "the refusal names the rule: {refusal}"
+        );
+    }
+
+    #[test]
+    fn the_empirical_seed_of_the_chain_refuses_a_seed_that_is_not_hexadecimal() {
+        let seed = format!("{}ab", "€".repeat(10));
+        assert_eq!(seed.len(), 32, "the seed of the test has thirty two bytes");
+        let refusal =
+            Config::parse(&args_of(&["--chain-seed", &seed])).expect_err("the seed is refused");
         assert!(
             refusal.contains("sixteen bytes"),
             "the refusal names the rule: {refusal}"

@@ -270,7 +270,8 @@ fn completion_of(body: &Value, prompt: &LlmPrompt) -> Completion {
         .and_then(Value::as_u64)
         .unwrap_or_else(|| estimate_tokens(&prompt.system) + estimate_tokens(&prompt.user));
     let answer_tokens = usage
-        .and_then(|usage| usage.get("answer_tokens"))
+        .and_then(|usage| usage.get("completion_tokens"))
+        .or_else(|| usage.and_then(|usage| usage.get("answer_tokens")))
         .and_then(Value::as_u64)
         .unwrap_or_else(|| estimate_tokens(&text));
     Completion {
@@ -361,11 +362,12 @@ impl ModelClient for FakeModelClient {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
     use tera_miner::llm::LlmPrompt;
 
     use super::{
         Completion, FakeModelClient, HttpModelClient, ModelClient, ModelError, TokenLedger,
-        estimate_tokens,
+        completion_of, estimate_tokens,
     };
 
     #[test]
@@ -486,6 +488,25 @@ mod tests {
             completion.prompt_tokens + completion.answer_tokens,
             15,
             "the tokens are counted together"
+        );
+    }
+
+    #[test]
+    fn the_empirical_completion_reads_the_usage_of_the_dialect() {
+        let prompt = LlmPrompt {
+            system: "rules".to_string(),
+            user: "question".to_string(),
+        };
+        let body: Value = serde_json::from_str(
+            r#"{"choices":[{"message":{"content":"answer"}}],
+                "usage":{"prompt_tokens":11,"completion_tokens":7,"total_tokens":18}}"#,
+        )
+        .expect("the body is JSON");
+        let completion = completion_of(&body, &prompt);
+        assert_eq!(completion.prompt_tokens, 11, "the prompt is counted");
+        assert_eq!(
+            completion.answer_tokens, 7,
+            "the answer is counted with the usage of the dialect"
         );
     }
 }

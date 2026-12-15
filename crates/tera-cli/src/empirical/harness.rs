@@ -61,8 +61,39 @@ struct TaskRun {
     image_digest: String,
     /// The version of PostgreSQL of the image.
     postgres_version: String,
+    /// The tokens every arm of the run may spend.
+    budget_tokens: u64,
+    /// The seed of the chain of the run, in hexadecimal.
+    chain_seed: String,
+    /// The miners of arm 3.
+    miners: u32,
     /// The result of the task.
     task: TaskResult,
+}
+
+impl TaskRun {
+    /// Whether the run is a run of the configuration of the caller.
+    ///
+    /// A file of the resume of another configuration is never read: the arms of that file
+    /// were measured with another budget, another model, or another seed, and the file of
+    /// the results would mix the two runs.
+    fn matches(&self, config: &Config) -> bool {
+        self.provider == config.provider
+            && self.model == config.model
+            && self.budget_tokens == config.budget_tokens
+            && self.chain_seed == seed_hex(config)
+            && self.miners == config.miners
+    }
+}
+
+/// The seed of the chain of the run, in hexadecimal.
+fn seed_hex(config: &Config) -> String {
+    use std::fmt::Write as _;
+    let mut text = String::with_capacity(32);
+    for byte in config.chain_seed {
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
 }
 
 /// The answer of one arm of one task.
@@ -112,7 +143,16 @@ fn print_plan(config: &Config) {
     println!("  tasks: {}", config.tasks.join(", "));
     let arms: Vec<&str> = ArmName::all().iter().map(|arm| arm.as_str()).collect();
     println!("  arms: {}", arms.join(", "));
-    println!("  runner: {}", arch_of().as_str());
+    println!(
+        "  runner: {}",
+        arch_of().map_or_else(
+            |error| {
+                eprintln!("tera-finops empirical: {error}");
+                "unknown".to_string()
+            },
+            |arch| arch.as_str().to_string()
+        )
+    );
     println!("  provider: {}", config.provider);
     println!("  model: {}", config.model);
     println!(
@@ -135,14 +175,20 @@ async fn run_of(config: &Config) -> Result<(), Error> {
     for task_id in &config.tasks {
         let path = config.runs_dir.join(format!("{task_id}.json"));
         if let Some(run) = read_run(&path)? {
-            runs.push(run);
-            continue;
+            if run.matches(config) {
+                runs.push(run);
+                continue;
+            }
+            eprintln!(
+                "the file of the resume {} is a run of another configuration; the task is measured again",
+                path.display()
+            );
         }
         let run = run_task(config, task_id).await?;
         write_run(&path, &run)?;
         runs.push(run);
     }
-    let results = assemble(config, &runs);
+    let results = assemble(config, &runs)?;
     write_results(config, &results)?;
     Ok(())
 }
@@ -222,6 +268,9 @@ async fn run_task(config: &Config, task_id: &str) -> Result<TaskRun, Error> {
         model: client.model().to_string(),
         image_digest: measurer.image_digest(),
         postgres_version: measurer.postgres_version(),
+        budget_tokens: config.budget_tokens,
+        chain_seed: seed_hex(config),
+        miners: config.miners,
         task,
     })
 }
@@ -253,7 +302,9 @@ async fn run_arm(
             solution: candidate.solution.clone(),
             buffers,
             cost: result.cost.unwrap_or(anchor.cost),
-            equivalent: result.equivalent,
+            // The answer of a miner that never passed the guard is the anchor of the task,
+            // not the answer of the model, so the report does not count it as equivalent.
+            equivalent: result.equivalent && !candidate.fallback,
             reduction: stats::reduction_percent(anchor.buffers, buffers),
         });
     }
@@ -435,13 +486,12 @@ fn measurer_of(config: &Config, spec: &TaskSpec) -> Arc<dyn Measurer> {
         config.image.clone()
     };
     let timeout = spec.statement_timeout_ms.max(5_000);
-    let digest = if config.image_digest.is_empty() {
+    let family = tera_sandbox::image::family_of_task(&spec.task_id).unwrap_or("tpch");
+    let digest = digest_of(config, family).unwrap_or_else(|| {
         locked
             .as_ref()
             .map_or_else(String::new, |lock| lock.image_digest.clone())
-    } else {
-        config.image_digest.clone()
-    };
+    });
     let version = locked.as_ref().map_or_else(
         || tera_sandbox::POSTGRES_VERSION.to_string(),
         |lock| lock.postgres_version.to_string(),
@@ -455,6 +505,28 @@ fn lock_of(config: &Config, spec: &TaskSpec) -> Option<tera_tasks::lock::LockedT
     let path = config.specs_dir.join(format!("{}.toml", spec.task_id));
     let lock = tera_tasks::spec::read_lock_of(&path).ok()?;
     lock.tasks.get(&spec.task_id).cloned()
+}
+
+/// The digest of the image of one family, when the caller names it.
+///
+/// The flag holds one digest for every family, or a list of `family=digest` pairs, so that
+/// a run of two families records the digest of the image of its own family for every task.
+fn digest_of(config: &Config, family: &str) -> Option<String> {
+    let mut bare = None;
+    for part in config.image_digest.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        match part.split_once('=') {
+            Some((name, digest)) if name.trim() == family => {
+                return Some(digest.trim().to_string());
+            }
+            Some(_) => {}
+            None => bare = Some(part.to_string()),
+        }
+    }
+    bare
 }
 
 /// The client of the model of the run.
@@ -473,7 +545,7 @@ fn client_of(config: &Config, anchor: &str) -> Result<Arc<dyn ModelClient>, Erro
 }
 
 /// The file of the results of the run.
-fn assemble(config: &Config, runs: &[TaskRun]) -> Results {
+fn assemble(config: &Config, runs: &[TaskRun]) -> Result<Results, Error> {
     let model = runs
         .iter()
         .flat_map(|run| run.task.arms.iter())
@@ -497,25 +569,34 @@ fn assemble(config: &Config, runs: &[TaskRun]) -> Results {
         .map(|run| run.postgres_version.clone())
         .find(|version| !version.is_empty())
         .unwrap_or_default();
+    let arch = arch_of()?;
     if tasks.is_empty() {
-        return Results::empty(&provider, &model, arch_of());
+        return Ok(Results::empty(&provider, &model, arch));
     }
-    Results {
+    Ok(Results {
         schema_version: crate::empirical::results::SCHEMA_VERSION.to_string(),
         generated_at: now_iso(),
         provider,
         model,
-        arch: arch_of(),
+        arch,
         image_digest,
         postgres_version,
         tasks,
         summary,
-    }
+    })
 }
 
 /// The architecture of the runner that measured the run.
-fn arch_of() -> crate::empirical::results::Arch {
-    crate::empirical::results::Arch::of_host().unwrap_or(crate::empirical::results::Arch::X86_64)
+///
+/// The run refuses an architecture that the file of the results cannot name, so that a run
+/// of one family is never published as a run of another one.
+fn arch_of() -> Result<crate::empirical::results::Arch, Error> {
+    crate::empirical::results::Arch::of_host().ok_or_else(|| {
+        Error::Runtime(format!(
+            "the architecture of the runner is not known: {}",
+            std::env::consts::ARCH
+        ))
+    })
 }
 
 /// The summary of the run, over every task.
@@ -529,7 +610,11 @@ fn summary_of(tasks: &[TaskResult], model: &str, price_per_million: f64) -> Summ
 }
 
 /// The summary of one arm of the run.
-#[allow(clippy::cast_precision_loss)]
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
 fn summary_of_arm(
     tasks: &[TaskResult],
     arm: ArmName,
@@ -537,7 +622,7 @@ fn summary_of_arm(
     price_per_million: f64,
 ) -> ArmSummary {
     let mut reductions = Vec::new();
-    let mut shares = Vec::new();
+    let mut equivalent = 0_u64;
     let mut tokens = 0_u64;
     let mut answers = 0_u32;
     for task in tasks {
@@ -545,15 +630,18 @@ fn summary_of_arm(
             continue;
         };
         reductions.push(record.median_reduction);
-        shares.push(record.pct_equivalent);
+        // The share of the summary is the share of the answers of the arm, so the shares of
+        // the tasks are weighted by the number of the answers of every task.
+        equivalent = equivalent
+            .saturating_add((record.pct_equivalent * f64::from(record.n) / 100.0).round() as u64);
         tokens = tokens.saturating_add(record.tokens);
         answers = answers.saturating_add(record.n);
     }
     let (low, high) = stats::bootstrap_ci(&reductions);
-    let share = if shares.is_empty() {
+    let share = if answers == 0 {
         0.0
     } else {
-        shares.iter().sum::<f64>() / shares.len() as f64
+        equivalent as f64 * 100.0 / f64::from(answers)
     };
     ArmSummary {
         arm,
@@ -602,26 +690,40 @@ fn decision_of(arms: &[ArmSummary]) -> Decision {
 }
 
 /// The file of the resume of a task, when the run already wrote it.
+///
+/// A file that the run cannot read is a file that the run measures again: the runner of
+/// GitHub Actions can stop in the middle of a write, and a half file must not stop every
+/// run that comes after it.
 fn read_run(path: &Path) -> Result<Option<TaskRun>, Error> {
     if !path.exists() {
         return Ok(None);
     }
     let text = std::fs::read_to_string(path)
         .map_err(|error| Error::Io(path.to_path_buf(), error.to_string()))?;
-    let run = serde_json::from_str(&text).map_err(|error| {
-        Error::Io(
-            path.to_path_buf(),
-            format!("the file is not a run: {error}"),
-        )
-    })?;
-    Ok(Some(run))
+    match serde_json::from_str(&text) {
+        Ok(run) => Ok(Some(run)),
+        Err(error) => {
+            eprintln!(
+                "the file of the resume {} is not a run ({error}); the task is measured again",
+                path.display()
+            );
+            Ok(None)
+        }
+    }
 }
 
 /// The file of the resume of a task.
+///
+/// The file is written under another name and renamed, so that a runner that stops in the
+/// middle of the write leaves the file of the last run and never a half file.
 fn write_run(path: &Path, run: &TaskRun) -> Result<(), Error> {
     let text = serde_json::to_string_pretty(run)
         .map_err(|error| Error::Io(path.to_path_buf(), error.to_string()))?;
-    std::fs::write(path, text).map_err(|error| Error::Io(path.to_path_buf(), error.to_string()))
+    let temporary = path.with_extension("json.tmp");
+    std::fs::write(&temporary, text)
+        .map_err(|error| Error::Io(temporary.clone(), error.to_string()))?;
+    std::fs::rename(&temporary, path)
+        .map_err(|error| Error::Io(path.to_path_buf(), error.to_string()))
 }
 
 /// The file of the results of the run.

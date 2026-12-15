@@ -137,11 +137,14 @@ and the p90 reduction of the Buffer I/O, the 95 percent bootstrap confidence int
 median, the tokens the arm spent, and the verdict of the decision rule of section 13.3.
 
 The run is resumable. Every task writes its own file under `benchmarks/empirical/runs`, and a
-run that starts again reads the tasks it already measured, so a run that the runner of GitHub
-Actions stops never loses its progress.
+run that starts again reads the task it already measured, when the file is a run of the same
+provider, model, allowance, seed, and miner count, so a run of one configuration never resumes
+the tasks of another one. A file that the run cannot read is measured again.
 
 The `--image` flag names the image of the sandbox of the run, and the `--image-digest` flag
-names the digest of that image, which the file of the results holds.
+names the digest of that image, which the file of the results holds. The flag holds one digest
+for every task, or a list of `family=digest` pairs when the tasks of the run come from more than
+one family, so that every task records the digest of the image of its own family.
 
 The plan of the run is pre-registered in `benchmarks/empirical/PLAN.md`, and the shape of the
 file of the results is described in `docs/reference/results.schema.json`.
