@@ -730,3 +730,73 @@ async fn a_round_that_starts_late_submits_no_weights() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A miner that answers with the identifier of another request.
+async fn start_miner_with_a_foreign_request_id(statement: &'static str) -> SocketAddr {
+    let app = axum::Router::new().route(
+        "/v1/optimize",
+        axum::routing::post(move |request: axum::Json<OptimizeRequest>| async move {
+            axum::Json(OptimizeResponse {
+                schema_version: SchemaVersion::current(),
+                request_id: uuid::Uuid::new_v4(),
+                task_id: request.task_id.clone(),
+                round_id: request.round_id,
+                solution: Solution {
+                    rewritten_sql: statement.to_string(),
+                    new_indexes: Vec::new(),
+                },
+                notes: None,
+            })
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("the listener binds");
+    let address = listener.local_addr().expect("the listener has an address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    address
+}
+
+#[tokio::test]
+async fn an_answer_of_another_request_is_refused() {
+    // The answer of the miner repeats the identifier of the request it answers, so an
+    // answer of another request of the same round is not the answer of this one.
+    let honest = start_miner("SELECT a FROM t WHERE a = 1").await;
+    let confused = start_miner_with_a_foreign_request_id("SELECT a FROM t WHERE a = 2").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", honest),
+            miner_neuron(12, "5MinerTwo111111111111111111111111111111111", confused),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("foreign-request");
+    let mut rows = BTreeMap::new();
+    rows.insert(
+        "5MinerOne111111111111111111111111111111111".to_string(),
+        6_000,
+    );
+    rows.insert(
+        "5MinerTwo111111111111111111111111111111111".to_string(),
+        7_000,
+    );
+    let runner = runner_of(&sidecar, &root, rows, None);
+
+    let record = runner.run(0).await.expect("the round happens");
+
+    assert_eq!(
+        record.entries.len(),
+        1,
+        "the answer of another request is refused, the honest one is kept"
+    );
+    assert_eq!(
+        record.entries[0].result.miner.hotkey, "5MinerOne111111111111111111111111111111111",
+        "the miner that answered this request is the one that is scored"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
