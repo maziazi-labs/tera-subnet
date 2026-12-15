@@ -310,6 +310,9 @@ jobs:
     # job id carries a hyphen.
     if: always() && needs['ci-gate'].result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [ci-gate]
+    # The outputs of the reusable workflow (`release_created`, `tag_name`, `version`) are
+    # the outputs of this job: a job that calls a reusable workflow inherits them, and the
+    # jobs of a release read them through `needs.versioning.outputs`.
     uses: maziazi-labs/ci-templates/.github/workflows/cd-versioning.yml@v1.5.0
     with:
       use-self-hosted: false
@@ -322,3 +325,112 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+
+  # The assets of a release (V-12). The job runs when release-please created a release, and
+  # it uploads the three tarballs and the wheel to the GitHub Release of the tag. The names
+  # of the assets are fixed by V-12, and the versions come from release-please (V-3).
+  release-assets:
+    name: release assets
+    needs: versioning
+    if: needs.versioning.outputs.release_created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.versioning.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The assets are the assets of the tag, not of the branch.
+          ref: ${{ needs.versioning.outputs.tag_name }}
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: The parser of PostgreSQL binds its C code with libclang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libclang-dev
+      - name: Toolchain
+        run: |
+          rustup show active-toolchain
+          cargo --version
+          rustc --version
+      - name: The three binaries
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu -p tera-validator -p tera-miner -p tera-cli
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: The wheel of the sidecar
+        run: packages/build-wheel.sh --out-dir dist
+      - name: The three tarballs
+        run: packages/build-release-assets.sh --bin-dir target/x86_64-unknown-linux-gnu/release --out-dir dist
+      - name: The release holds the assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ls -1 dist
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "$TAG" --generate-notes
+          gh release upload "$TAG" dist/* --clobber
+
+  # The images of a release (V-12). The runtime image is built for `linux/amd64` on the
+  # hosted runner, and the images of the sandbox families are re-tagged from the digests of
+  # the lock: the digests that were measured are the ones that are published, and nothing
+  # is built or measured after `release_created` (section 8.8).
+  images:
+    name: images
+    needs: versioning
+    if: needs.versioning.outputs.release_created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.versioning.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.versioning.outputs.tag_name }}
+          fetch-depth: 0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The runtime image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/maziazi-labs/tera-subnet:${{ needs.versioning.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: The images of the sandbox families
+        run: |
+          set -euo pipefail
+          lock=crates/tera-tasks/lock.json
+          if [ ! -f "$lock" ]; then
+            echo "the lock of the tasks is missing: $lock" >&2
+            exit 1
+          fi
+          tagged=0
+          for family in $(jq -r '.tasks[].family' "$lock" | sort -u); do
+            digest="$(jq -r --arg family "$family" \
+              '[.tasks[] | select(.family == $family) | .image_digest] | first' "$lock")"
+            if [ -z "$digest" ] || [ "$digest" = "null" ]; then
+              echo "the lock has no digest for the family $family" >&2
+              exit 1
+            fi
+            echo "retag: $family $digest"
+            docker buildx imagetools create \
+              --tag "ghcr.io/maziazi-labs/tera-subnet-sandbox-$family:$VERSION" \
+              "ghcr.io/maziazi-labs/tera-subnet-sandbox-$family@$digest"
+            tagged=$((tagged + 1))
+          done
+          if [ "$tagged" -eq 0 ]; then
+            echo "the lock of the tasks holds no family: $lock" >&2
+            exit 1
+          fi
+
