@@ -71,7 +71,9 @@ Only synthetic data and the queries of open source tasks leave the runner.
 All three arms answer the same question with the same model and the same prompt, and they may
 spend the same number of tokens: 24 000 tokens for every arm of every task. The budget is
 the allowance, and the file of the results publishes the tokens that every arm really spent,
-so the reader can check the equality of the budgets instead of taking it on trust.
+so the reader can check the equality of the budgets instead of taking it on trust. The prompt
+of every call counts against the allowance of the arm, so an arm that calls the model many
+times spends its allowance on the prompts as well as on the answers.
 
 ### Arm 1: `one_shot_llm`
 
@@ -102,7 +104,11 @@ solvers instead of the depth of one of them:
 | ... | the cycle continues |
 
 The miners share the budget of the arm: the tokens that are left when a miner starts are split
-between the miners that are left, and no miner spends more than its share.
+between the miners that are left, and no miner spends more than its share. A share is divided by
+the six calls of the loop, so the answer of one call of a miner carries at most a sixth of its
+share, and a miner of arm 3 iterates less than the agent of arm 2 at the same allowance. The
+tokens that every arm really spent are in the file of the results, and the reader sees the
+difference.
 
 The best answer of the arm is the equivalent answer that read the fewest blocks. An arm whose
 answers are none of them equivalent keeps its best answer anyway, so that the report shows the
@@ -142,17 +148,24 @@ The file `benchmarks/results.json` holds, for every task and every arm:
 
 - `n`: the number of the answers the arm produced for the task;
 - `pct_equivalent`: the share of those answers that were equivalent, in percent;
-- `median_reduction`: the reduction of the answer the arm chose, in percent;
-- `p90_reduction`: the p90 reduction of the arm, in percent;
-- `median_reduction_ci`: the 95 percent bootstrap confidence interval of the median reduction;
+- `median_reduction`: the median of the reductions of those answers, in percent;
+- `p90_reduction`: the p90 of those reductions, in percent;
+- `median_reduction_ci`: the 95 percent bootstrap confidence interval of that median;
 - `tokens`: the tokens the arm spent;
 - `cost_usd`: what the arm cost, in US dollars.
 
-The summary of the file holds the same metrics over every task of the run, and the verdict of
-the decision rule.
+The metrics of an arm describe every answer the arm produced, not only the answer it chose.
+The answer the arm chose is the answer of the task, in the record `best` of the task, so the
+file shows the answer and the whole distribution of the answers of the arm. An answer that
+returned the rows of the anchor is equivalent, and an answer that never ran, that timed out,
+or that failed is not equivalent, even when the arm kept it as its best answer.
+
+The summary of the file holds the same metrics over every task of the run, and the verdict of the
+decision rule.
 
 The bootstrap draws 2 000 resamples with a fixed seed, so the published interval is the same
-in every run of this plan.
+in every run of this plan. The interval of a task is the bootstrap of the answers of the arm,
+and the interval of the summary is the bootstrap of the medians of the tasks.
 
 ## 9. The rule of the decision
 

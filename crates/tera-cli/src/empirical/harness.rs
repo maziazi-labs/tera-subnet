@@ -211,7 +211,7 @@ async fn run_task(config: &Config, task_id: &str) -> Result<TaskRun, Error> {
             cost: best.cost,
             equivalent_on: EquivalentOn {
                 param_sets: u32::try_from(sets.public.len() + sets.hidden.len()).unwrap_or(0),
-                instances: u32::try_from(sets.public.len() + sets.hidden.len()).unwrap_or(0),
+                instances: instances_of(&sets),
             },
         },
         arms: records,
@@ -258,25 +258,49 @@ async fn run_arm(
         });
     }
     let chosen = choose(&answers);
+    let record = record_of(
+        arm,
+        client.model(),
+        &answers,
+        run.tokens,
+        config.price_per_million,
+    );
+    Ok(Outcome { record, chosen })
+}
+
+/// The record of an arm, from the answers the arm produced.
+///
+/// The metrics of the arm describe every answer the arm produced, not only the answer the
+/// arm chose: the median and the p90 of the reductions are the median and the p90 of the
+/// answers, and the interval is the bootstrap interval of that median. The answer the arm
+/// chose is the answer of the task, in the record of the task.
+#[allow(clippy::cast_precision_loss)]
+fn record_of(
+    arm: ArmName,
+    model: &str,
+    answers: &[Answer],
+    tokens: u64,
+    price_per_million: f64,
+) -> ArmRecord {
+    let reductions: Vec<f64> = answers.iter().map(|answer| answer.reduction).collect();
     let equivalent = answers.iter().filter(|answer| answer.equivalent).count();
     let share = if answers.is_empty() {
         0.0
     } else {
         equivalent as f64 * 100.0 / answers.len() as f64
     };
-    let reduction = chosen.as_ref().map_or(0.0, |answer| answer.reduction);
-    let record = ArmRecord {
+    let (low, high) = stats::bootstrap_ci(&reductions);
+    ArmRecord {
         arm,
         n: u32::try_from(answers.len()).unwrap_or(0),
-        model: client.model().to_string(),
+        model: model.to_string(),
         pct_equivalent: share,
-        median_reduction: reduction,
-        p90_reduction: reduction,
-        median_reduction_ci: [reduction, reduction],
-        cost_usd: cost_of(run.tokens, config.price_per_million),
-        tokens: run.tokens,
-    };
-    Ok(Outcome { record, chosen })
+        median_reduction: stats::median(&reductions),
+        p90_reduction: stats::percentile(&reductions, 0.9),
+        median_reduction_ci: [low, high],
+        cost_usd: cost_of(tokens, price_per_million),
+        tokens,
+    }
 }
 
 /// The answer of an arm: the best of its answers.
@@ -336,6 +360,17 @@ fn sets_of(spec: &TaskSpec, chain_seed: &[u8; 16]) -> ParamSets {
         sample_sets(spec, SeedTag::Hidden, &seed, 1),
     ];
     ParamSets::new(public, hidden, Vec::new())
+}
+
+/// The number of the pairs of a set and a database that the check of the equivalence runs.
+///
+/// The evaluator checks the public sets and the hidden sets in the first database, and the
+/// first two hidden sets in the second database, so a run with one public set and two
+/// hidden sets checks five pairs.
+fn instances_of(sets: &ParamSets) -> u32 {
+    let public = sets.public.len();
+    let hidden = sets.hidden.len();
+    u32::try_from(public + hidden + hidden.min(2)).unwrap_or(0)
 }
 
 /// The request of a task, as the arms receive it.
@@ -650,7 +685,11 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::execute;
+    use tera_core::wire::Solution;
+    use tera_tasks::sampler::ParamSet;
+    use tera_validator::evaluator::ParamSets;
+
+    use super::{Answer, ArmName, execute, instances_of, record_of};
     use crate::empirical::Config;
 
     /// The directory of the specs of the tasks of the tests.
@@ -779,5 +818,65 @@ mod tests {
         config.dry_run = true;
         execute(&config).expect("the plan of the run");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// One answer of an arm, with a reduction and an equivalence.
+    fn answer_of(reduction: f64, equivalent: bool) -> Answer {
+        Answer {
+            solution: Solution {
+                rewritten_sql: "SELECT 1".to_string(),
+                new_indexes: Vec::new(),
+            },
+            buffers: 1_000,
+            cost: 100.0,
+            equivalent,
+            reduction,
+        }
+    }
+
+    #[test]
+    fn the_empirical_record_of_an_arm_holds_the_median_and_the_p90_of_its_answers() {
+        let answers = vec![
+            answer_of(10.0, true),
+            answer_of(20.0, false),
+            answer_of(30.0, true),
+        ];
+        let record = record_of(ArmName::MinersBestOfN, "fake-model", &answers, 100, 0.0);
+        assert_eq!(record.n, 3, "the arm produced three answers");
+        assert!(
+            (record.pct_equivalent - (200.0 / 3.0)).abs() < 1e-9,
+            "the share counts the equivalent answers: {}",
+            record.pct_equivalent
+        );
+        assert_eq!(record.median_reduction, 20.0, "the median of the answers");
+        assert_eq!(record.p90_reduction, 30.0, "the p90 of the answers");
+        assert!(
+            record.median_reduction_ci[0] <= 20.0 && record.median_reduction_ci[1] >= 20.0,
+            "the interval holds the median: {:?}",
+            record.median_reduction_ci
+        );
+    }
+
+    #[test]
+    fn the_empirical_record_of_an_arm_of_one_answer_holds_that_answer() {
+        let answers = vec![answer_of(42.0, true)];
+        let record = record_of(ArmName::OneShotLlm, "fake-model", &answers, 100, 0.0);
+        assert_eq!(record.median_reduction, 42.0, "the median of one answer");
+        assert_eq!(record.p90_reduction, 42.0, "the p90 of one answer");
+        assert_eq!(
+            record.median_reduction_ci,
+            [42.0, 42.0],
+            "the interval of one answer is that answer"
+        );
+    }
+
+    #[test]
+    fn the_empirical_instances_of_the_check_count_the_pairs_of_a_set_and_a_database() {
+        let set = ParamSet {
+            set_index: 0,
+            values: std::collections::BTreeMap::new(),
+        };
+        let sets = ParamSets::new(vec![set.clone()], vec![set.clone(), set], Vec::new());
+        assert_eq!(instances_of(&sets), 5, "the check runs five pairs");
     }
 }

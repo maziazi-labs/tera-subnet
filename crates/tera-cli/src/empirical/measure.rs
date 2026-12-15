@@ -286,8 +286,17 @@ fn miner_identity() -> MinerIdentity {
 }
 
 /// The measurement of the result of the evaluation of a candidate.
+///
+/// The candidate returned the rows of the anchor only when the evaluation returned a
+/// measurement: the refusal of the guard, the timeout of the statement, and the failure of
+/// the sandbox never compared the rows of the candidate with the rows of the anchor, so
+/// such a candidate is not equivalent. The refusal `NoImprovement` is the one that keeps
+/// the rows of the anchor and refuses only the gain.
 fn measured_of(result: &EvalResult) -> Measured {
-    let equivalent = !matches!(result.reject_reason, Some(RejectReason::ResultMismatch));
+    let equivalent = matches!(
+        result.reject_reason,
+        None | Some(RejectReason::NoImprovement)
+    );
     let rejected = result.reject_reason.map(|reason| reason.to_string());
     let (buffers, cost) = result
         .measurement
@@ -310,11 +319,12 @@ fn failure_of(failure: &SandboxFailure) -> MeasureError {
 
 #[cfg(test)]
 mod tests {
-    use tera_core::types::{TaskSpec, Tier};
+    use tera_core::error::RejectReason;
+    use tera_core::types::{EvalResult, Measurement, MinerIdentity, TaskSpec, Tier};
     use tera_core::wire::{ResultOrder, Solution};
     use tera_validator::evaluator::ParamSets;
 
-    use super::{FakeMeasurer, Measurer};
+    use super::{FakeMeasurer, Measurer, measured_of};
 
     /// The task of the tests.
     fn task() -> TaskSpec {
@@ -358,5 +368,58 @@ mod tests {
         assert!(result.equivalent, "the candidate is equivalent");
         assert_eq!(result.buffers, Some(5_000), "the candidate read the blocks");
         assert_eq!(measurer.measured(), 1, "the measurer counted the candidate");
+    }
+
+    /// The result of an evaluation with a reason and a measurement.
+    fn result_of(reason: Option<RejectReason>, measured: bool) -> EvalResult {
+        EvalResult {
+            miner: MinerIdentity {
+                uid: 0,
+                hotkey: "empirical".to_string(),
+                coldkey: "empirical".to_string(),
+            },
+            reject_reason: reason,
+            solution: None,
+            canonical_hash: None,
+            node_count: None,
+            measurement: measured.then(|| Measurement {
+                r: 5_000,
+                c: 100.0,
+                per_set: Vec::new(),
+                plan_shape_hash: String::new(),
+                new_index_bytes: 0,
+                base_table_bytes: 0,
+                index_ratio: 0.0,
+                wall_ms: 0.0,
+            }),
+        }
+    }
+
+    #[test]
+    fn the_empirical_measurement_calls_a_candidate_equivalent_when_the_rows_matched() {
+        let measured = measured_of(&result_of(None, true));
+        assert!(measured.equivalent, "the accepted candidate is equivalent");
+        let improved = measured_of(&result_of(Some(RejectReason::NoImprovement), true));
+        assert!(
+            improved.equivalent,
+            "the candidate without a gain kept the rows of the anchor"
+        );
+    }
+
+    #[test]
+    fn the_empirical_measurement_calls_a_refused_candidate_not_equivalent() {
+        for reason in [
+            RejectReason::ResultMismatch,
+            RejectReason::ExecTimeout,
+            RejectReason::UnstableMeasurement,
+            RejectReason::SandboxFailure,
+            RejectReason::MaintainabilityFail,
+        ] {
+            let measured = measured_of(&result_of(Some(reason), false));
+            assert!(
+                !measured.equivalent,
+                "the refused candidate is not equivalent: {reason}"
+            );
+        }
     }
 }
