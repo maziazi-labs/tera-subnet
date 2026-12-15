@@ -8,6 +8,14 @@ Managed databases dominate cloud infrastructure bills through over-provisioned s
 2. Validators run every candidate inside a disposable, networkless container sandbox, reject any candidate whose output differs on hidden post-deadline parameter draws across dual dataset seeds (`main` and `alt`), and measure hardware-independent resource cost.
 3. Weights come from a pure, deterministic Rust scoring kernel (`libm`-only floating point, AST/plan-shape/coldkey Sybil deduplication, power-normalized hotkey-keyed moving averages) coupled to the chain's `weights_version` through a minimal five-command Python sidecar on Bittensor SDK v11.
 
+The result is **equivalence-tested SQL rewrites with safe index synthesis**: the rewrite is only counted when it returns the same rows as the anchor on the hidden parameter sets and on the two instances of the workload, and the index is only counted when it stays under three indexes and under the size of the tables it serves.
+
+| | |
+| --- | --- |
+| The portal | <https://tera-finops-portal.maziazi.workers.dev> (Cloudflare Workers, deployed by the `web-deploy` job) |
+| The network | Bittensor testnet (`test`), netuid not registered yet (owner action `#28`) |
+| The documentation | <https://tera-finops-portal.maziazi.workers.dev/docs/> and the `docs/` tree of this repository, which is the single source of truth |
+
 ## Status (`v0.2.0`)
 
 `v0.1.0` and `v0.2.0` are tagged on `main`. Core wire contracts (`tera-core`), the five-command Bittensor SDK v11 sidecar (`sidecar/`, `tera-sidecar-client`), the pure Rust scoring engine (`tera-scoring`, `SCORING_VERSION = 5`), the `pg_query` AST guard, index rules, parameter renderer, canonical SQL hash, and plan-shape hash (`tera-sql`), the Astro + Starlight web portal scaffold and `/network` page (`web/`), and the validator/miner walking skeleton (`tera-validator`, `tera-miner`) are merged.
@@ -20,10 +28,15 @@ Phase 1 code stays strictly focused on PostgreSQL 16 SQL and index optimization 
 
 | Stage | Workload Wedge | Primary Metric (`R`, 75%) | Secondary Metric (`C`, 25%) | Equivalence & Safety Gates | Status |
 | --- | --- | --- | --- | --- | --- |
-| **Phase 1 (`v1`, Current Focus)** | **PostgreSQL 16 Data-Movement FinOps** (`schema_version = "1"`) | Top-node Buffer I/O (`shared_hit + shared_read + temp_read + temp_written`) | Top-node planner cost (`default_statistics_target=10000`) | Exact row match on public + post-deadline hidden sets (`main`/`alt`), `pg_query` AST guard, `<= 3` indexes, `index_ratio <= 1.0`, plan bloat penalty | **In active build (`v0.2.0` merged)** |
-| **Phase 1.5 (Commercial Bridge)** | **Zero-Leak Customer `/v1/jobs` & FinOps PRs** | Synthesized `PGDATA` twin Buffer I/O | Planner cost + table write-intensity weight | Local `tera-finops anonymize` + safe stats sketch, Consensus-Weight-Gated routing, Burn-to-Enqueue anti-farming, `CREATE INDEX CONCURRENTLY` PR + `stake-burn` receipts | **Specified (`Dokumentasi.md` section 14)** |
-| **Phase 2 (`mechid = 1`)** | **Python 3.12 Compute FinOps** (ORM call sites + data loops) | Pass-2 `sys.monitoring` (`CALL + LINE` deterministic bytecode events) | Pass-1 `tracemalloc` deterministic peak traced heap bytes | Exact output equivalence on hidden `RESULT_SEED` inputs, `--network=none` CPython sandbox, `ruff` + `radon` cyclomatic complexity `<= 10` | **2-pass profiler verified (`tooling/prototypes/profiler/`)** |
-| **Phase 3 (`mechid = 2`)** | **Python-to-Rust (`PyO3`/`maturin`) & Native Rust FinOps** | Deterministic retired user instructions | Custom `GlobalAlloc` peak heap bytes | Exact FFI output/error equivalence, wheel bloat cap, `clippy` complexity cap, `#[forbid(unsafe_code)]` outside FFI shim | **Roadmap** |
+| **Wedge 1 (`v1`)** | **PostgreSQL 16 Data-Movement FinOps** (`schema_version = "1"`) | Top-node Buffer I/O (`shared_hit + shared_read + temp_read + temp_written`) | Top-node planner cost (`default_statistics_target=10000`) | Exact row match on public + post-deadline hidden sets (`main`/`alt`), `pg_query` AST guard, `<= 3` indexes, `index_ratio <= 1.0`, plan bloat penalty | **`LIVE`** |
+| **Phase 1.5 (Commercial Bridge)** | **Zero-Leak Customer `/v1/jobs` & FinOps PRs** | Synthesized `PGDATA` twin Buffer I/O | Planner cost + table write-intensity weight | Local `tera-finops anonymize` + safe stats sketch, Consensus-Weight-Gated routing, Burn-to-Enqueue anti-farming, `CREATE INDEX CONCURRENTLY` PR + `stake-burn` receipts | **`ROADMAP`** |
+| **Wedge 2 (`mechid = 1`)** | **Python 3.12 Compute FinOps** (ORM call sites + data loops) | Pass-2 `sys.monitoring` (`CALL + LINE` deterministic bytecode events) | Pass-1 `tracemalloc` deterministic peak traced heap bytes | Exact output equivalence on hidden `RESULT_SEED` inputs, `--network=none` CPython sandbox, `ruff` + `radon` cyclomatic complexity `<= 10` | **`PROTOTYPE-VERIFIED [V]`** (`tooling/prototypes/profiler/`) |
+| **Wedge 3 (`mechid = 2`)** | **Python-to-Rust (`PyO3`/`maturin`) & Native Rust FinOps** | Deterministic retired user instructions | Custom `GlobalAlloc` peak heap bytes | Exact FFI output/error equivalence, wheel bloat cap, `clippy` complexity cap, `#[forbid(unsafe_code)]` outside FFI shim | **`ROADMAP`** |
+
+Wedge 2 exists because the task `oss_django_orm_pagination` freezes the signature of the SQL, so a
+keyset rewrite is not possible under that signature and the cost of the workload sits in the
+program instead of in the query. The profiler of Python 3.12 measures it: a peak of 808,944 traced
+bytes and 60,004 line events with 20,001 call events, identical over three runs.
 
 ## Read this first
 
@@ -36,6 +49,8 @@ Phase 1 code stays strictly focused on PostgreSQL 16 SQL and index optimization 
 | `docs/SCALING_HOSTING.md` | Portable hosting plan: start on a local `arm64` laptop today and lift-and-shift to `$0` free-tier cloud VMs (OCI Always Free, Azure Free, AWS Free Plan, GCP Trial) and mainnet scale. |
 | `docs/FINDINGS.md` | Dated empirical findings about CI/CD, the Bittensor SDK v11, the sandbox, and codebase audits. |
 | `docs/incentive-mechanism/` | Public documentation of the raw score, Sybil deduplication, tiering, moving average, and champion reference. |
+| `docs/whitepaper/` | The source of the whitepaper of the portal: the determinism of the measurement, the scoring kernel, the six adversarial scenarios, and the multi-wedge roadmap. |
+| `docs/architecture/`, `docs/operators/`, `docs/getting-started/` | The parts of the system, the runbooks of the validator and of the miner on the Bittensor testnet (`test`), and the command line. |
 | `SECURITY.md` | How to report a vulnerability and what never goes into an issue. |
 | `LICENSE` | Apache-2.0. |
 
@@ -79,4 +94,38 @@ Work is tracked in GitHub issues, one per commit of the plan in `Dokumentasi.md`
 
 ## Evidence
 
-The empirical benchmark table (one-shot LLM vs. single agent with loop vs. heterogeneous N-miner best-of-N at equal budget) lands when `benchmarks/results.json` is generated by `#23` (`CM-23`) and wired by `#24` (`CM-24`). Until then no unmeasured benchmark claim is printed here.
+Every number below was measured in this repository. A number that no run has produced is never
+printed here.
+
+### The determinism of the measurement (measured)
+
+The prototype of the PostgreSQL 16 sandbox measures the plan of the query in a container with no
+network, one CPU, and one gigabyte of memory, on tables of two million and two hundred thousand
+rows, with five repeats per regime.
+
+| Regime | `pg_stats` differ per `ANALYZE` | Total Cost differs | Hit+Read |
+| --- | --- | --- | --- |
+| A default (parallel workers and JIT on, `default_statistics_target=100`) | 5/5 | 5/5 | stable (16,596) |
+| B `max_parallel_workers_per_gather=0; jit=off` | 5/5 | 5/5 | stable (16,576) |
+| C = B + `default_statistics_target=10000` | 1 distinct | 1 distinct | stable (16,576) |
+
+The sum `Hit+Read` is stable at 16,576 in regime C over five of five repeats, while the hits alone
+are not (67 against 14,801 after a restart), so the score uses the sum. The parallel workers change
+the sum (16,596 against 16,576), so they stay off. A cold start adds about three blocks of catalog
+reads, so every measurement starts with a warm-up.
+
+### The profiler of Python 3.12 (measured)
+
+The prototype of `tooling/prototypes/profiler/` runs two passes: the peak of the traced bytes of
+`tracemalloc` is 808,944 bytes and identical over three runs, and the events of `sys.monitoring`
+are 60,004 `LINE` events and 20,001 `CALL` events, also identical over three runs.
+
+### The empirical comparison of the three arms (not measured yet)
+
+The three-arm comparison (one-shot LLM against one agent with an `EXPLAIN` loop against
+heterogeneous N-miner best-of-N at an equal budget) lands when `benchmarks/results.json` is
+generated by `#23` (`CM-23`). The portal reads that file and shows the table the moment the run
+writes it. Until then no unmeasured benchmark claim is printed here.
+
+The netuid of the Bittensor testnet (`test`) lands with the owner action `#28`, and the snapshot
+of the network lands in `benchmarks/network.json`.

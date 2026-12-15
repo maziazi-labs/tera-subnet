@@ -3,10 +3,12 @@ import Base from '../layouts/Base.astro';
 
 const sections = [
   { id: 'motivation', title: 'Why moving data costs more than moving bytes' },
+  { id: 'determinism', title: 'The determinism of the measurement' },
   { id: 'protocol', title: 'The three-step privacy protocol' },
   { id: 'baseline', title: 'The anchor baseline and the champion reference' },
   { id: 'scoring', title: 'The scoring formula' },
   { id: 'scenarios', title: 'The six adversarial scenarios' },
+  { id: 'roadmap', title: 'The multi-wedge roadmap' },
 ];
 ---
 
@@ -41,15 +43,71 @@ const sections = [
         <h2 class="text-2xl font-semibold">Why moving data costs more than moving bytes</h2>
         <p class="mt-3">
           A database workload spends most of its energy moving bytes between storage, memory, and
-          the network. A study of the energy of data movement in the datacenter (ASPLOS 2018)
-          attributes a large share of the system energy to that movement. The exact figure is
-          checked against the paper before it is printed here, so this page states the direction
-          and not a number.
+          the network. The cheapest byte is the one that is never moved. An index that removes a
+          sequential scan removes whole streams of movement, and the saving shows up in the Buffer
+          I/O of the plan, not in a marketing number.
+        </p>
+      </section>
+
+      <section aria-labelledby="determinism" id="determinism">
+        <h2 class="text-2xl font-semibold">The determinism of the measurement</h2>
+        <p class="mt-3">
+          The score of a candidate is only fair when two validators measure the same number for
+          the same answer. The prototype of the PostgreSQL 16 sandbox measures the plan of the
+          query in a container with no network, one CPU, and one gigabyte of memory, on tables of
+          two million and two hundred thousand rows, with five repeats per regime.
+        </p>
+        <div class="mt-4 overflow-x-auto">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-border">
+                <th scope="col" class="py-2 pr-4 font-semibold">Regime</th>
+                <th scope="col" class="py-2 pr-4 font-semibold">Statistics differ</th>
+                <th scope="col" class="py-2 pr-4 font-semibold">Planner cost differs</th>
+                <th scope="col" class="py-2 font-semibold">Hit plus Read</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="border-b border-border">
+                <th scope="row" class="py-2 pr-4 font-normal">
+                  A: the defaults, parallel workers and JIT on, statistics target 100
+                </th>
+                <td class="py-2 pr-4">5 of 5</td>
+                <td class="py-2 pr-4">5 of 5</td>
+                <td class="py-2">stable, 16,596</td>
+              </tr>
+              <tr class="border-b border-border">
+                <th scope="row" class="py-2 pr-4 font-normal">
+                  B: parallel workers off, JIT off
+                </th>
+                <td class="py-2 pr-4">5 of 5</td>
+                <td class="py-2 pr-4">5 of 5</td>
+                <td class="py-2">stable, 16,576</td>
+              </tr>
+              <tr class="border-b border-border">
+                <th scope="row" class="py-2 pr-4 font-normal">
+                  C: B with the statistics target at 10,000
+                </th>
+                <td class="py-2 pr-4">1 distinct</td>
+                <td class="py-2 pr-4">1 distinct</td>
+                <td class="py-2">stable, 16,576</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-3">
+          Three consequences shape the protocol. The planner cost is not deterministic unless the
+          statistics of the table are read whole, and the target of 10,000 is what does it. The sum
+          of the hits and the reads is stable at 16,576 in regime C over five of five repeats, while
+          the hits alone are not (67 against 14,801 after a restart), so the score uses the sum. The
+          parallel workers change the sum (16,596 against 16,576), so they stay off, and a cold
+          start adds about three blocks of catalog reads, so every measurement starts with a
+          warm-up.
         </p>
         <p class="mt-3">
-          The cheapest byte is the one that is never moved. An index that removes a sequential
-          scan removes whole streams of movement, and the saving shows up in the Buffer I/O of the
-          plan, not in a marketing number.
+          The source of the table is
+          <a href="/docs/whitepaper/index" class="text-accent underline">the source of the whitepaper</a>,
+          which names the prototype that produced it.
         </p>
       </section>
 
@@ -157,6 +215,111 @@ P = exp(−0.25 · max(0, L/L0 − 3))`}</code></pre>
           </div>
         </dl>
       </section>
+
+      <section aria-labelledby="roadmap" id="roadmap">
+        <h2 class="text-2xl font-semibold">The multi-wedge roadmap</h2>
+        <p class="mt-3">
+          The verification kernel does not change from one wedge to the next. The gate, the
+          deduplication, the tiering, and the moving average are the same in every wedge, and only
+          the measurement changes.
+        </p>
+        <div class="mt-4 overflow-x-auto">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-border">
+                <th scope="col" class="py-2 pr-4 font-semibold">Wedge</th>
+                <th scope="col" class="py-2 pr-4 font-semibold">Workload</th>
+                <th scope="col" class="py-2 pr-4 font-semibold">Primary metric</th>
+                <th scope="col" class="py-2 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="border-b border-border">
+                <th scope="row" class="py-2 pr-4 font-normal">Wedge 1</th>
+                <td class="py-2 pr-4">PostgreSQL 16 data movement</td>
+                <td class="py-2 pr-4">Top node Buffer I/O</td>
+                <td class="py-2"><code class="font-mono">LIVE</code></td>
+              </tr>
+              <tr class="border-b border-border">
+                <th scope="row" class="py-2 pr-4 font-normal">Phase 1.5</th>
+                <td class="py-2 pr-4">The zero leak customer job path and the pull request delivery</td>
+                <td class="py-2 pr-4">The Buffer I/O of the statistical twin</td>
+                <td class="py-2"><code class="font-mono">ROADMAP</code></td>
+              </tr>
+              <tr class="border-b border-border">
+                <th scope="row" class="py-2 pr-4 font-normal">Wedge 2</th>
+                <td class="py-2 pr-4">Python 3.12 compute</td>
+                <td class="py-2 pr-4">The events of <code class="font-mono">sys.monitoring</code></td>
+                <td class="py-2"><code class="font-mono">PROTOTYPE-VERIFIED [V]</code></td>
+              </tr>
+              <tr class="border-b border-border">
+                <th scope="row" class="py-2 pr-4 font-normal">Wedge 3</th>
+                <td class="py-2 pr-4">Python to Rust with PyO3 and maturin, and native Rust</td>
+                <td class="py-2 pr-4">The retired user instructions</td>
+                <td class="py-2"><code class="font-mono">ROADMAP</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-3">
+          Wedge 2 exists because the task <code class="font-mono">oss_django_orm_pagination</code>{' '}
+          freezes the signature of the SQL, so a keyset rewrite is not possible and the cost sits in
+          the program instead of in the query. The prototype of the profiler of Python 3.12 gives a
+          peak of 808,944 traced bytes and 60,004 line events with 20,001 call events, identical
+          over three runs.
+        </p>
+      </section>
     </div>
   </div>
 </Base>
+
+<style>
+  /*
+   * The print rules of the whitepaper. A reader prints the page to read the tables on paper, so
+   * the navigation and the chrome of the page stay out of the sheet, the tables keep their
+   * borders, and the links stay readable as text.
+   */
+  @media print {
+    :global(nav[aria-label='On this page']) {
+      display: none;
+    }
+
+    :global(header),
+    :global(footer) {
+      display: none;
+    }
+
+    :global(main) {
+      max-width: none;
+      padding: 0;
+    }
+
+    :global(body) {
+      background: white;
+      color: black;
+      font-size: 11pt;
+      line-height: 1.4;
+    }
+
+    :global(a) {
+      color: black;
+      text-decoration: none;
+    }
+
+    :global(table) {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    :global(th),
+    :global(td) {
+      border: 1px solid #999;
+      padding: 4pt 6pt;
+      text-align: left;
+    }
+
+    :global(section) {
+      break-inside: avoid;
+    }
+  }
+</style>

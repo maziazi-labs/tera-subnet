@@ -2,8 +2,8 @@
 import Base from '../layouts/Base.astro';
 import SqlDiff from '../components/SqlDiff.tsx';
 import FixtureBadge from '../components/FixtureBadge.astro';
-import { benchmarkResultsForPage } from '../data/load';
-import { indexStatements } from '../data/benchmarks';
+import { benchmarkResultsForPage, loadBenchmarkResults } from '../data/load';
+import { ARM_LABELS, indexStatements } from '../data/benchmarks';
 
 const state = benchmarkResultsForPage();
 const task = state.status === 'ok' ? state.data.tasks[0] : undefined;
@@ -12,6 +12,23 @@ const best = task?.best;
 const equivalence = best
   ? `The rewrite was tested for equivalence on ${best.equivalent_on.param_sets} parameter sets and ${best.equivalent_on.instances} instances of the workload.`
   : undefined;
+
+// The evidence table shows the measured file only. The fixture of the scaffold never reaches it,
+// so the table says that the run has not happened instead of showing numbers nobody measured.
+const measured = loadBenchmarkResults();
+const measuredArms =
+  measured.status === 'ok'
+    ? measured.data.summary.arms.map((arm) => ({
+        label: ARM_LABELS[arm.arm] ?? arm.arm,
+        n: arm.n,
+        pctEquivalent: arm.pct_equivalent,
+        medianReduction: arm.median_reduction,
+        p90Reduction: arm.p90_reduction,
+        costUsd: arm.cost_usd,
+        tokens: arm.tokens,
+      }))
+    : [];
+const measuredDecision = measured.status === 'ok' ? measured.data.summary.decision : undefined;
 ---
 
 <Base
@@ -93,6 +110,73 @@ const equivalence = best
         </p>
       </li>
     </ol>
+  </section>
+
+  <section class="mt-16" aria-labelledby="evidence">
+    <h2 id="evidence" class="text-2xl font-semibold">What has been measured so far</h2>
+    {
+      measuredArms.length > 0 ? (
+        <>
+          <p class="mt-3 max-w-[68ch] text-ink-muted">
+            The three arms of the empirical run write their numbers to
+            <code class="font-mono">benchmarks/results.json</code>, and this table is that file.
+            Every rewrite is checked for equivalence on the hidden parameter sets and on the two
+            instances of the workload before it counts.
+          </p>
+          <div class="mt-6 overflow-x-auto">
+            <table class="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr class="border-b border-border">
+                  <th scope="col" class="py-2 pr-4 font-semibold">Arm</th>
+                  <th scope="col" class="py-2 pr-4 font-semibold">Runs</th>
+                  <th scope="col" class="py-2 pr-4 font-semibold">Equivalent</th>
+                  <th scope="col" class="py-2 pr-4 font-semibold">Median saving</th>
+                  <th scope="col" class="py-2 pr-4 font-semibold">P90 saving</th>
+                  <th scope="col" class="py-2 pr-4 font-semibold">Cost</th>
+                  <th scope="col" class="py-2 font-semibold">Tokens</th>
+                </tr>
+              </thead>
+              <tbody>
+                {measuredArms.map((arm) => (
+                  <tr class="border-b border-border">
+                    <th scope="row" class="py-2 pr-4 font-normal">{arm.label}</th>
+                    <td class="py-2 pr-4">{arm.n}</td>
+                    <td class="py-2 pr-4">{arm.pctEquivalent.toFixed(1)} %</td>
+                    <td class="py-2 pr-4">{arm.medianReduction.toFixed(1)} %</td>
+                    <td class="py-2 pr-4">{arm.p90Reduction.toFixed(1)} %</td>
+                    <td class="py-2 pr-4">{arm.costUsd.toFixed(2)} USD</td>
+                    <td class="py-2">{arm.tokens.toLocaleString('en-US')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {measuredDecision ? (
+            <p class="mt-4 max-w-[68ch] text-ink-muted">
+              The rule of the decision: {measuredDecision.rule}. The gap between the two arms is{' '}
+              {measuredDecision.median_gap_points.toFixed(1)} percentage points, and the confidence
+              intervals {measuredDecision.ci_overlap ? 'overlap' : 'do not overlap'}, so the two arms
+              are {measuredDecision.approximately_equal ? 'approximately equal' : 'not approximately equal'}.
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p class="mt-3 max-w-[68ch] text-ink-muted">
+          The empirical run has not been dispatched yet, so
+          <code class="font-mono">benchmarks/results.json</code> does not exist and this table
+          stays empty. The portal shows the numbers of the run the moment the run writes the file,
+          and it never shows a number that nobody measured.
+        </p>
+      )
+    }
+    <p class="mt-6 max-w-[68ch] text-ink-muted">
+      The determinism of the measurement is already measured. The prototype of the PostgreSQL 16
+      sandbox gives the same sum of Buffer I/O on five runs of five, once the statistics target is
+      10 000 and the parallel workers are off. The
+      <a href="/whitepaper" class="text-accent underline">whitepaper</a> carries the table, and the
+      <a href="/docs/whitepaper/index" class="text-accent underline">source of the whitepaper</a>
+      names the script that produced it.
+    </p>
   </section>
 
   <section class="mt-16" aria-labelledby="fears">

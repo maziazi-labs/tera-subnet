@@ -1,3 +1,8 @@
+---
+title: Deduplication and Sybil resistance
+description: "The clusters of the answers of a round and the factor that keeps one operator from taking the weight of many hotkeys."
+---
+
 # Deduplication and Sybil resistance
 
 This page documents round deduplication implemented in `crates/tera-scoring/src/dedup.rs` (CM-10, `Dokumentasi.md` section 7.5).

@@ -1,3 +1,8 @@
+---
+title: The raw score
+description: "The gate, the two penalties, and the raw score of one candidate of the scoring kernel."
+---
+
 # The raw score
 
 This page documents the gate, the two penalties, and the raw score of one candidate implemented in `crates/tera-scoring/src/score.rs` (CM-09). Deduplication is in `dedup.md`, and tiering, moving averages, weight vectors, and the champion reference are in `tiers-and-champion.md`.

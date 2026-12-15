@@ -1,3 +1,8 @@
+---
+title: Tiering, moving averages, weight vector, and champion reference
+description: "The tier of a task, the moving average of every hotkey, the weight vector that is submitted, and the champion that the next round publishes."
+---
+
 # Tiering, moving averages, weight vector, and champion reference
 
 This page documents per-tier ranking, exponential moving averages, submitted weight vectors, and champion updates implemented in `crates/tera-scoring/src/tiers.rs` (CM-11, `Dokumentasi.md` sections 7.6 and 7.7).

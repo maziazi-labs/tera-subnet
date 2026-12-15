@@ -21,7 +21,8 @@ describe('the global navigation', () => {
     const sources: Record<string, string> = {
       '/': 'src/pages/index.astro',
       '/benchmarks': 'src/pages/benchmarks.astro',
-      '/docs': 'src/content/docs/docs/index.md',
+      // The documentation lives in the root `docs/` tree, which the collection reads (CM-24).
+      '/docs': '../docs/index.md',
       '/whitepaper': 'src/pages/whitepaper.astro',
       '/network': 'src/pages/network.astro',
     };
