@@ -19,6 +19,14 @@ COMMANDS = ("ping", "sign_request", "verify_request", "sync_chain", "set_weights
 """The names of the five commands."""
 
 
+class WeightsRejectedError(ChainError):
+    """The chain refused the weights of a round (section 5.6).
+
+    The command `set_weights` answers `WEIGHTS_REJECTED` with the message of the chain,
+    so the caller reads why the chain refused the weights instead of a bare failure.
+    """
+
+
 class Sidecar:
     """The state of the sidecar: the wallet, the chain, and the verifier."""
 
@@ -51,6 +59,8 @@ class Sidecar:
             return handler(args), None
         except auth.AuthError as failure:
             return {}, Error(failure.code, failure.message)
+        except WeightsRejectedError as failure:
+            return {}, Error("WEIGHTS_REJECTED", str(failure))
         except ChainError as failure:
             return {}, Error("INTERNAL", str(failure))
         except (KeyError, TypeError, ValueError) as failure:
@@ -107,22 +117,35 @@ class Sidecar:
         return snapshot
 
     def _set_weights(self, args: dict[str, Any]) -> dict[str, Any]:
-        """Submit the weights of a round."""
-        netuid = _integer(args, "netuid")
-        uids = args.get("uids")
-        weights = args.get("weights")
-        if not isinstance(uids, list) or not all(isinstance(item, int) for item in uids):
-            raise TypeError("uids must be a list of integers")
-        if not isinstance(weights, list) or not all(_is_number(item) for item in weights):
-            raise TypeError("weights must be a list of numbers")
-        if len(uids) != len(weights):
-            raise ValueError("uids and weights must have the same length")
-        return self.chain.set_weights(
-            netuid,
-            [int(item) for item in uids],
-            [float(item) for item in weights],
-            _integer(args, "version_key"),
-        )
+        """Submit the weights of a round.
+
+        A chain that refuses the weights answers `WEIGHTS_REJECTED` with the message of
+        the chain, so the caller reads why the chain refused them.
+        """
+        netuid, uids, weights, version_key = _weight_arguments(args)
+        try:
+            return self.chain.set_weights(netuid, uids, weights, version_key)
+        except ChainError as failure:
+            raise WeightsRejectedError(str(failure)) from failure
+
+
+def _weight_arguments(args: dict[str, Any]) -> tuple[int, list[int], list[float], int]:
+    """The arguments of the command `set_weights`."""
+    netuid = _integer(args, "netuid")
+    uids = args.get("uids")
+    weights = args.get("weights")
+    if not isinstance(uids, list) or not all(isinstance(item, int) for item in uids):
+        raise TypeError("uids must be a list of integers")
+    if not isinstance(weights, list) or not all(_is_number(item) for item in weights):
+        raise TypeError("weights must be a list of numbers")
+    if len(uids) != len(weights):
+        raise ValueError("uids and weights must have the same length")
+    return (
+        netuid,
+        [int(item) for item in uids],
+        [float(item) for item in weights],
+        _integer(args, "version_key"),
+    )
 
 
 def _is_number(value: object) -> bool:

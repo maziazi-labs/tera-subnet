@@ -21,7 +21,7 @@ use tera_validator::miner_client::MinerClient;
 use tera_validator::round::{ChainReader, RoundRunner, SidecarChain};
 use tera_validator::store::Store;
 use tera_validator::tasks::EmbeddedTasks;
-use tera_validator::weights::WeightSetter;
+use tera_validator::weights::{LOCAL_NETWORK, WeightSetter};
 
 /// The time budget of the reader of the sandbox, in milliseconds.
 const READER_TIMEOUT_MS: u32 = 30_000;
@@ -53,8 +53,8 @@ async fn main() -> ExitCode {
         }
     };
     println!(
-        "tera-validator: sidecar ok, hotkey {}, sdk {}",
-        ping.hotkey_ss58, ping.sdk_version
+        "tera-validator: sidecar ok, hotkey {}, sdk {}, network {}",
+        ping.hotkey_ss58, ping.sdk_version, ping.network
     );
 
     let setter = Arc::new(WeightSetter::new(Arc::clone(&sidecar), config.netuid));
@@ -66,6 +66,11 @@ async fn main() -> ExitCode {
         "tera-validator: validator ready, permit ok, scoring version {}",
         setter.scoring_version()
     );
+    if ping.network == LOCAL_NETWORK {
+        println!(
+            "tera-validator: the network is {LOCAL_NETWORK}, so the commit-reveal of the weights does not gate the run"
+        );
+    }
 
     let chain: Arc<dyn ChainReader> = Arc::new(SidecarChain::new(Arc::clone(&sidecar)));
     let snapshot = match chain.snapshot(config.netuid, &[]).await {

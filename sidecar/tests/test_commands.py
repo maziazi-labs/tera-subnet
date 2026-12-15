@@ -24,6 +24,7 @@ class FakeChain:
         self.snapshot_calls: list[tuple[int, list[int]]] = []
         self.weight_calls: list[tuple[int, list[int], list[float], int]] = []
         self.fail = False
+        self.reject_weights = False
 
     def snapshot(self, netuid: int, block_hashes: list[int]) -> dict[str, Any]:
         if self.fail:
@@ -58,6 +59,8 @@ class FakeChain:
     ) -> dict[str, Any]:
         if self.fail:
             raise ChainError("the chain rejected the weights")
+        if self.reject_weights:
+            raise ChainError("WeightLimitExceeded: the weights are below the minimum")
         self.weight_calls.append((netuid, uids, weights, version_key))
         return {"ok": True, "block": 1_043}
 
@@ -197,3 +200,18 @@ def test_set_weights_rejects_uids_and_weights_of_a_different_length(sidecar: Sid
     assert result == {}
     assert failure is not None
     assert failure.code == "BAD_REQUEST"
+
+
+def test_set_weights_maps_a_refusal_of_the_chain_to_weights_rejected(
+    sidecar: Sidecar, chain: FakeChain
+) -> None:
+    chain.reject_weights = True
+    result, failure = sidecar.dispatch(
+        "set_weights",
+        {"netuid": 1, "uids": [3, 7], "weights": [0.6, 0.4], "version_key": 5},
+    )
+    assert result == {}
+    assert failure is not None
+    assert failure.code == "WEIGHTS_REJECTED"
+    assert "WeightLimitExceeded" in failure.message
+    assert chain.weight_calls == []
