@@ -23,8 +23,10 @@ function repositoryWith(files: Record<string, string>): string {
 const MEASURED_RESULTS = JSON.stringify({
   schema_version: '1.0.0',
   generated_at: '2026-12-12T00:00:00Z',
+  provider: 'gemini',
+  model: 'gemini-2.5-flash',
   image_digest: 'sha256:0f766e',
-  arch: 'linux/amd64',
+  arch: 'x86_64',
   postgres_version: '16',
   tasks: [
     {
@@ -40,6 +42,17 @@ const MEASURED_RESULTS = JSON.stringify({
       arms: [],
     },
   ],
+  summary: {
+    arms: [],
+    decision: {
+      rule: 'arms 2 and 3 are approximately equal when their median reductions differ by less than 5 percentage points and the 95 percent bootstrap confidence intervals overlap',
+      first_arm: 'agent_loop',
+      second_arm: 'miners_best_of_n',
+      approximately_equal: false,
+      median_gap_points: 0,
+      ci_overlap: false,
+    },
+  },
 });
 
 const MEASURED_NETWORK = JSON.stringify({

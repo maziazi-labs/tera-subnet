@@ -9,15 +9,17 @@ use std::process::ExitCode;
 
 mod anonymize;
 mod deanonymize;
+mod empirical;
 mod lint_sql;
 mod lock_task;
 mod options;
 mod version;
 
 /// The commands of the command line.
-const COMMANDS: [&str; 5] = [
+const COMMANDS: [&str; 6] = [
     "anonymize",
     "deanonymize",
+    "empirical",
     "lint-sql",
     "lock-task",
     "version",
@@ -33,6 +35,7 @@ fn main() -> ExitCode {
     match command.as_str() {
         "anonymize" => anonymize::run(rest),
         "deanonymize" => deanonymize::run(rest),
+        "empirical" => empirical::run(rest),
         "lint-sql" => lint_sql::run(rest),
         "lock-task" => lock_task::run(rest),
         "version" => version::run(rest),
@@ -50,7 +53,9 @@ fn main() -> ExitCode {
 
 /// The help of the command line.
 fn print_help() {
-    println!("tera-finops: the command line of the anonymizer, the linter, and the task locks.");
+    println!(
+        "tera-finops: the command line of the anonymizer, the linter, the task locks, and the harness."
+    );
     println!();
     println!("Usage:");
     println!(
@@ -61,6 +66,9 @@ fn print_help() {
     );
     println!("  tera-finops lint-sql <PATH>...");
     println!("  tera-finops lock-task [--dry-run] <TASK_ID>");
+    println!(
+        "  tera-finops empirical [--tasks <ID,ID>] [--budget-tokens <N>] [--miners <N>] [--model <ID>]"
+    );
     println!("  tera-finops version");
     println!();
     println!("Commands:");

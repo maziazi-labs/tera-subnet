@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 /// The flags that hold no value.
 ///
 /// A flag of this list is never followed by its value, so that the argument that comes after it
-/// stays an argument of the subcommand.
-const BOOLEAN_FLAGS: [&str; 1] = ["dry-run"];
+/// stays an argument of the subcommand. The list holds the flags of every subcommand, and a
+/// subcommand that does not know one of them refuses it as an unknown flag.
+const BOOLEAN_FLAGS: [&str; 2] = ["dry-run", "fake"];
 
 /// The options of one subcommand.
 #[derive(Debug, Default)]
