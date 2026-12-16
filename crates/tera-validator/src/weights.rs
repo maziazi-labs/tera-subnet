@@ -153,6 +153,15 @@ impl WeightSetter {
                 error_code: Some("BELOW_MIN_ALLOWED_WEIGHTS".to_string()),
             };
         }
+        // The chain asks for no weight at all: the hotkeys that are not in the metagraph
+        // left the vector empty, and an empty extrinsic is never submitted.
+        if entries.is_empty() {
+            return WeightSubmitResult {
+                ok: false,
+                block: None,
+                error_code: Some("EMPTY_WEIGHT_VECTOR".to_string()),
+            };
+        }
         entries.sort_by_key(|(uid, _)| *uid);
 
         if let Some(code) = self.rate_limit(&snapshot).await {

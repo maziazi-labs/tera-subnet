@@ -3093,6 +3093,26 @@ spec_test!(s6_empty_round_does_not_submit, {
         "the chain never sees the weights of a round whose miners are not in the metagraph"
     );
 
+    // The chain asks for no weight at all and the miners of the round are not in the
+    // metagraph: the vector is empty, and an empty extrinsic is never submitted.
+    let sidecar = Arc::new(WeightSidecar::new("test").with_min_allowed_weights(0));
+    let setter = weight_setter(&sidecar);
+    let unknown = BTreeMap::from([("hotkey-of-a-stranger".to_string(), 0.9)]);
+    let unknown = runtime().block_on(setter.submit(&unknown));
+    assert!(
+        !unknown.ok,
+        "a round whose miners are not in the metagraph submits nothing"
+    );
+    assert_eq!(
+        unknown.error_code.as_deref(),
+        Some("EMPTY_WEIGHT_VECTOR"),
+        "the round whose miners are not in the metagraph says why it submits nothing"
+    );
+    assert!(
+        sidecar.submissions().is_empty(),
+        "the chain never sees the weights of a round whose miners are not in the metagraph"
+    );
+
     // The chain asks for three weights and the round holds two, so the setter skips the
     // submission instead of sending an extrinsic that the chain would refuse.
     let sidecar = Arc::new(WeightSidecar::new("test").with_min_allowed_weights(3));
