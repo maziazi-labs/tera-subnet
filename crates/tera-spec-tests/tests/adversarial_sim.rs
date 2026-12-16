@@ -29,14 +29,17 @@ use tera_sandbox::{
     DockerRunner, DockerSandbox, ExecError, Executor, Output, Role, Row, Sandbox, SandboxFailure,
     SandboxSession, SqliteExecutor, results_equal,
 };
+use tera_scoring::constants::SCORING_VERSION;
 use tera_sidecar_client::{
-    AuthError, ChainSnapshot, Ping, SetWeightsOk, Sidecar, SidecarError, SyncRequest,
+    AuthError, ChainSnapshot, Hyperparameters, Neuron, Ping, SetWeightsOk, Sidecar, SidecarError,
+    SyncRequest,
 };
 use tera_spec_tests::scoring::{case_of, score_of, scoring_golden, scoring_sources, tolerance};
 use tera_spec_tests::spec_test;
 use tera_tasks::sampler::{ParamSet, ParamValue};
 use tera_validator::evaluator::{AnchorRows, Evaluator, ParamSets, SetTag, render_for_set};
 use tera_validator::miner_client::{MinerClient, MinerEndpoint};
+use tera_validator::weights::{ReadyError, WeightSetter};
 
 // S1: the reward hacker. A candidate that copies the answer instead of computing it.
 
@@ -2506,41 +2509,532 @@ spec_test!(s5_sidecar_down_fails_closed, {
 // S6: the weight-copying validator. The validator copies the weights of the round
 // before instead of scoring the miners.
 
+/// One call the sidecar double of the weight setter recorded.
+#[derive(Debug, Clone, PartialEq)]
+enum WeightCall {
+    /// `ping`.
+    Ping,
+    /// `sync_chain`.
+    SyncChain,
+    /// `set_weights`.
+    SetWeights {
+        /// The subnet of the weights.
+        netuid: u16,
+        /// The uids of the weights.
+        uids: Vec<u16>,
+        /// The weights themselves.
+        weights: Vec<f64>,
+        /// The version key of the round.
+        version_key: u64,
+    },
+}
+
+/// The sidecar double of the tests of the weight setter (section 6.6).
+///
+/// The double answers `ping` and `sync_chain` from memory, records every call, and
+/// takes the weights of the round, so a test of the setter needs no chain.
+struct WeightSidecar {
+    /// The network the double is on.
+    network: String,
+    /// The state of the subnet.
+    snapshot: ChainSnapshot,
+    /// Every call the double recorded.
+    calls: Mutex<Vec<WeightCall>>,
+}
+
+impl WeightSidecar {
+    /// A sidecar on a network, with a validator and three miners in the metagraph.
+    fn new(network: &str) -> Self {
+        let neurons = (0..4u16)
+            .map(|uid| Neuron {
+                uid,
+                hotkey: if uid == 0 {
+                    "validator-hotkey".to_string()
+                } else {
+                    format!("miner-hotkey-{uid}")
+                },
+                coldkey: format!("owner-{uid}"),
+                axon: None,
+                validator_permit: uid == 0,
+                total_stake: 1_000,
+            })
+            .collect();
+        Self {
+            network: network.to_string(),
+            snapshot: ChainSnapshot {
+                block: 1_042,
+                finalized_block: 1_040,
+                block_hashes: BTreeMap::new(),
+                neurons,
+                hyperparameters: Hyperparameters {
+                    weights_version: SCORING_VERSION,
+                    min_allowed_weights: 2,
+                    commit_reveal_weights_enabled: true,
+                    tempo: 360,
+                    weights_rate_limit: 100,
+                },
+                blocks_since_last_weights: BTreeMap::new(),
+            },
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Turn the commit-reveal of the chain off.
+    fn without_commit_reveal(mut self) -> Self {
+        self.snapshot.hyperparameters.commit_reveal_weights_enabled = false;
+        self
+    }
+
+    /// The least number of weights the chain of the double asks for.
+    fn with_min_allowed_weights(mut self, minimum: u32) -> Self {
+        self.snapshot.hyperparameters.min_allowed_weights = minimum;
+        self
+    }
+
+    /// Every call the double recorded.
+    fn calls(&self) -> Vec<WeightCall> {
+        self.calls
+            .lock()
+            .expect("the lock of the double is not poisoned")
+            .clone()
+    }
+
+    /// The submissions of the double.
+    fn submissions(&self) -> Vec<WeightCall> {
+        self.calls()
+            .into_iter()
+            .filter(|call| matches!(call, WeightCall::SetWeights { .. }))
+            .collect()
+    }
+}
+
+#[async_trait]
+impl Sidecar for WeightSidecar {
+    async fn ping(&self) -> Result<Ping, SidecarError> {
+        self.calls
+            .lock()
+            .expect("the lock of the double is not poisoned")
+            .push(WeightCall::Ping);
+        Ok(Ping {
+            sdk_version: "11.3.11".to_string(),
+            network: self.network.clone(),
+            hotkey_ss58: "validator-hotkey".to_string(),
+        })
+    }
+
+    async fn sign_request(
+        &self,
+        _method: &str,
+        _target: &str,
+        _body: &[u8],
+        _receiver_ss58: &str,
+    ) -> Result<axum::http::HeaderMap, SidecarError> {
+        Err(SidecarError::Protocol(
+            "the double of the weight setter signs nothing".to_string(),
+        ))
+    }
+
+    async fn verify_request(
+        &self,
+        _method: &str,
+        _target: &str,
+        _headers: &axum::http::HeaderMap,
+        _body: &[u8],
+    ) -> Result<String, AuthError> {
+        Err(AuthError::Malformed)
+    }
+
+    async fn sync_chain(&self, _request: SyncRequest) -> Result<ChainSnapshot, SidecarError> {
+        self.calls
+            .lock()
+            .expect("the lock of the double is not poisoned")
+            .push(WeightCall::SyncChain);
+        Ok(self.snapshot.clone())
+    }
+
+    async fn set_weights(
+        &self,
+        netuid: u16,
+        uids: &[u16],
+        weights: &[f64],
+        version_key: u64,
+    ) -> Result<SetWeightsOk, SidecarError> {
+        self.calls
+            .lock()
+            .expect("the lock of the double is not poisoned")
+            .push(WeightCall::SetWeights {
+                netuid,
+                uids: uids.to_vec(),
+                weights: weights.to_vec(),
+                version_key,
+            });
+        Ok(SetWeightsOk {
+            ok: true,
+            block: Some(1_043),
+        })
+    }
+}
+
+/// The setter of the tests of the weight setter.
+fn weight_setter(sidecar: &Arc<WeightSidecar>) -> WeightSetter {
+    WeightSetter::new(Arc::clone(sidecar) as Arc<dyn Sidecar>, 1)
+}
+
+/// The sources of the validator and of the sidecar, for the checks of section 6.6.
+fn weight_sources() -> Vec<std::path::PathBuf> {
+    let root = tera_spec_tests::repo_root();
+    let mut paths = Vec::new();
+    let validator = root.join("crates").join("tera-validator").join("src");
+    for entry in std::fs::read_dir(&validator).expect("the sources of the validator read") {
+        let path = entry.expect("the entry of the sources reads").path();
+        if path.extension().is_some_and(|extension| extension == "rs") {
+            paths.push(path);
+        }
+    }
+    let sidecar = root.join("sidecar").join("src").join("tera_sidecar");
+    for name in ["chain.py", "commands.py", "server.py"] {
+        paths.push(sidecar.join(name));
+    }
+    paths
+}
+
+/// The text of one file of the repository.
+fn text_of(path: &std::path::Path) -> String {
+    std::fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("the source {}: {error}", path.display()))
+}
+
+/// The name of a convenience call of the SDK, joined at run time.
+///
+/// The guard of the legacy API scans every file of the repository, this one included,
+/// so a name written in full here would be a finding in this file.
+fn forbidden_call(parts: &[&str]) -> String {
+    parts.concat()
+}
+
+/// The weight vector of a ranking of the miners (section 7.6).
+///
+/// The score of a miner is raised to the power two and the vector is normalised, and
+/// every validator perturbs its own vector a little, the way a validator that reads the
+/// answers on its own does.
+fn ranking_vector(scores: &[f64], round: u64, validator: usize) -> BTreeMap<String, f64> {
+    let total: f64 = scores.iter().map(|score| score * score).sum();
+    (0..scores.len())
+        .map(|index| {
+            let key = (validator * 7 + index * 3 + usize::try_from(round).unwrap_or(0) * 13) % 11;
+            let step = f64::from(u32::try_from(key).unwrap_or(0)) / 1_000.0 - 0.005;
+            let weight = scores[index] * scores[index] / total * (1.0 + step);
+            (format!("miner-{index}"), weight)
+        })
+        .collect()
+}
+
+/// The median of the honest validators, hotkey by hotkey.
+fn median_of(vectors: &[BTreeMap<String, f64>]) -> BTreeMap<String, f64> {
+    let hotkeys: BTreeSet<String> = vectors
+        .iter()
+        .flat_map(|vector| vector.keys().cloned())
+        .collect();
+    let mut median = BTreeMap::new();
+    for hotkey in hotkeys {
+        let mut values: Vec<f64> = vectors
+            .iter()
+            .filter_map(|vector| vector.get(&hotkey).copied())
+            .collect();
+        values.sort_by(f64::total_cmp);
+        let middle = values.len() / 2;
+        let value = if values.len().is_multiple_of(2) {
+            f64::midpoint(values[middle - 1], values[middle])
+        } else {
+            values[middle]
+        };
+        median.insert(hotkey, value);
+    }
+    median
+}
+
+/// The agreement of a weight vector with the median of the honest vectors (section 11.1).
+///
+/// The agreement is the stand-in of the specification: one minus half of the distance
+/// between the vector and the median. It is not the consensus of the chain.
+fn agreement(vector: &BTreeMap<String, f64>, median: &BTreeMap<String, f64>) -> f64 {
+    let distance: f64 = vector
+        .iter()
+        .map(|(hotkey, weight)| (weight - median.get(hotkey).copied().unwrap_or(0.0)).abs())
+        .sum();
+    1.0 - 0.5 * distance
+}
+
+/// The simulation of the copier of the scenario S6 (section 11.1).
+///
+/// Five honest validators answer the current ranking of the miners with a vector of
+/// their own, and one copier submits the vector of the previous round. The champion
+/// changes with the probability `probability / denominator` in every round. The helper
+/// returns the mean agreement of the honest validators, the mean agreement of the
+/// copier, and the number of rounds in which the champion changed.
+fn copier_simulation(probability: u64, denominator: u64) -> (f64, f64, u32) {
+    /// The five honest validators of the simulation.
+    const HONEST: usize = 5;
+    /// The number of rounds of the simulation.
+    const ROUNDS: u64 = 20;
+
+    let first = [0.50, 0.30, 0.10, 0.05, 0.03, 0.02];
+    let second = [0.30, 0.50, 0.10, 0.05, 0.03, 0.02];
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    let mut ranking = first;
+    let mut flipped = false;
+    let mut previous: Option<BTreeMap<String, f64>> = None;
+    let mut honest_sum = 0.0;
+    let mut copier_sum = 0.0;
+    let mut changes = 0_u32;
+
+    for round in 0..ROUNDS {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        if state % denominator < probability {
+            ranking = if flipped { first } else { second };
+            flipped = !flipped;
+            changes += 1;
+        }
+        let honest: Vec<BTreeMap<String, f64>> = (0..HONEST)
+            .map(|validator| ranking_vector(&ranking, round, validator))
+            .collect();
+        let median = median_of(&honest);
+        for vector in &honest {
+            honest_sum += agreement(vector, &median);
+        }
+        let copier = previous.clone().unwrap_or_else(|| median.clone());
+        copier_sum += agreement(&copier, &median);
+        previous = Some(median);
+    }
+
+    assert_eq!(first.len(), second.len());
+    (
+        honest_sum
+            / (f64::from(u32::try_from(ROUNDS).unwrap_or(0))
+                * f64::from(u32::try_from(HONEST).unwrap_or(0))),
+        copier_sum / f64::from(u32::try_from(ROUNDS).unwrap_or(0)),
+        changes,
+    )
+}
+
 spec_test!(s6_weight_setter_uses_setweights_through_sidecar, {
-    todo!(
-        "the weight setter of section 6.6 (CM-21): submit calls Sidecar::set_weights and nothing else, and no code path calls the convenience set_weights, commit_weights, or reveal_weights of the SDK"
+    // Section 6.6: the setter hands the weights of the round to the sidecar and to
+    // nothing else, and no path of the repository calls a convenience call of the SDK.
+    let sidecar = Arc::new(WeightSidecar::new("test"));
+    let setter = weight_setter(&sidecar);
+    let weights = BTreeMap::from([
+        ("miner-hotkey-1".to_string(), 0.7),
+        ("miner-hotkey-2".to_string(), 0.3),
+    ]);
+
+    let result = runtime().block_on(setter.submit(&weights));
+    assert!(result.ok, "the chain took the weights of the round");
+
+    let submissions = sidecar.submissions();
+    assert_eq!(submissions.len(), 1, "the setter submits the weights once");
+    let WeightCall::SetWeights {
+        netuid,
+        uids,
+        weights: values,
+        version_key,
+    } = &submissions[0]
+    else {
+        panic!("the call of the setter is a submission");
+    };
+    assert_eq!(*netuid, 1, "the weights go to the subnet of the validator");
+    assert_eq!(
+        uids,
+        &vec![1, 2],
+        "the hotkeys are the uids of the metagraph"
+    );
+    assert_eq!(
+        version_key, &SCORING_VERSION,
+        "the weights carry the scoring version"
+    );
+    assert!(
+        (values[0] - 0.7).abs() < 1e-9 && (values[1] - 0.3).abs() < 1e-9,
+        "the weights of the round are the ones of the vector: {values:?}"
+    );
+
+    for call in sidecar.calls() {
+        assert!(
+            matches!(
+                call,
+                WeightCall::Ping | WeightCall::SyncChain | WeightCall::SetWeights { .. }
+            ),
+            "the setter calls the sidecar and nothing else: {call:?}"
+        );
+    }
+
+    for path in weight_sources() {
+        let text = text_of(&path);
+        for forbidden in [
+            forbidden_call(&["commit", "_weights("]),
+            forbidden_call(&["reveal", "_weights("]),
+            forbidden_call(&["subtensor", ".set_weights("]),
+        ] {
+            assert!(
+                !text.contains(forbidden.as_str()),
+                "the source {} calls the convenience call {forbidden} of the SDK",
+                path.display()
+            );
+        }
+    }
+    let chain = text_of(&tera_spec_tests::repo_root().join("sidecar/src/tera_sidecar/chain.py"));
+    assert!(
+        chain.contains("bt.SetWeights(") && chain.contains("subtensor.execute("),
+        "the sidecar submits the weights with the intent of the SDK"
     );
 });
 
 spec_test!(s6_refuses_start_when_commit_reveal_disabled, {
-    todo!(
-        "the weight setter of section 6.6 (CM-21): the network test with the flag false makes assert_ready fail, and the network local does not"
+    // Section 6.6: the network of a test refuses to start when the chain does not
+    // commit the weights and reveal them later, and the local network does not.
+    let sidecar = Arc::new(WeightSidecar::new("test").without_commit_reveal());
+    let setter = weight_setter(&sidecar);
+    let error = runtime()
+        .block_on(setter.assert_ready())
+        .expect_err("the validator refuses to start without the commit-reveal");
+    assert_eq!(
+        error,
+        ReadyError::CommitRevealDisabled,
+        "the refusal names the commit-reveal of the weights"
+    );
+
+    let sidecar = Arc::new(WeightSidecar::new("local").without_commit_reveal());
+    let setter = weight_setter(&sidecar);
+    assert!(
+        runtime().block_on(setter.assert_ready()).is_ok(),
+        "the local network starts without the commit-reveal of the weights"
+    );
+
+    let sidecar = Arc::new(WeightSidecar::new("test"));
+    let setter = weight_setter(&sidecar);
+    assert!(
+        runtime().block_on(setter.assert_ready()).is_ok(),
+        "the network of a test starts when the chain commits the weights"
     );
 });
 
 spec_test!(s6_version_key_is_scoring_version, {
-    todo!(
-        "the weight setter of section 6.6 (CM-21): the call carries version_key = SCORING_VERSION, and the network is fixed when the sidecar starts"
+    // Section 6.6 and the decision V-8: the weights carry the scoring version as their
+    // version key, and the network of the sidecar is fixed when the sidecar starts.
+    let sidecar = Arc::new(WeightSidecar::new("test"));
+    let setter = weight_setter(&sidecar);
+    let weights = BTreeMap::from([
+        ("miner-hotkey-1".to_string(), 0.6),
+        ("miner-hotkey-2".to_string(), 0.4),
+    ]);
+    let result = runtime().block_on(setter.submit(&weights));
+    assert!(result.ok, "the chain took the weights of the round");
+
+    let submissions = sidecar.submissions();
+    assert_eq!(submissions.len(), 1, "the setter submits the weights once");
+    let WeightCall::SetWeights { version_key, .. } = &submissions[0] else {
+        panic!("the call of the setter is a submission");
+    };
+    assert_eq!(
+        *version_key, SCORING_VERSION,
+        "the weights carry the scoring version as their version key"
+    );
+
+    let commands =
+        text_of(&tera_spec_tests::repo_root().join("sidecar/src/tera_sidecar/commands.py"));
+    assert_eq!(
+        commands.matches("self.network = network").count(),
+        1,
+        "the network of the sidecar is set once, when the sidecar starts"
+    );
+    assert!(
+        commands.contains("\"network\": self.network"),
+        "the ping of the sidecar answers the network it was started with"
     );
 });
 
 spec_test!(s6_copier_loses_when_rankings_shift, {
-    todo!(
-        "the weight setter of section 6.6 (CM-21): a simulation of 5 honest validators with an equal stake and 1 copier that submits the weights of the previous round changes the champion with a probability of 0.5 per round over 20 rounds, and the mean agreement of the honest validators minus the mean agreement of the copier is at least 0.15"
+    // Section 11.1, the case S6-d: five honest validators and one copier that submits
+    // the weights of the previous round. The champion changes with a probability of one
+    // half in every round of twenty rounds, and the honest validators agree more than
+    // the copier does.
+    let (honest, copier, changes) = copier_simulation(1, 2);
+    assert!(
+        (4..=16).contains(&changes),
+        "the champion changed in {changes} of the twenty rounds"
+    );
+    let gap = honest - copier;
+    assert!(
+        gap >= 0.15,
+        "the honest validators agree {honest}, the copier agrees {copier}, the gap is {gap}"
     );
 });
 
 spec_test!(s6_static_ranking_copier_matches_honest_documented_limit, {
-    todo!(
-        "the weight setter of section 6.6 (CM-21): with a probability of zero, so that the ranking is frozen, the difference of the agreement is at most 0.01, because copying works when nothing changes"
+    // Section 11.1, the case S6-e: with a frozen ranking, copying the weights of the
+    // previous round is as good as answering the round, and the difference of the
+    // agreement stays inside the documented limit.
+    let (honest, copier, changes) = copier_simulation(0, 2);
+    assert_eq!(changes, 0, "the ranking never changed");
+    let gap = (honest - copier).abs();
+    assert!(
+        gap <= 0.01,
+        "the honest validators agree {honest}, the copier agrees {copier}, the gap is {gap}"
     );
 });
 
 spec_test!(s6_live_commit_reveal_flag_enabled, {
-    todo!(
-        "the weight setter of section 6.6 (CM-21), level live: btcli sudo get of commit_reveal_weights_enabled is true on the testnet subnet"
+    // Section 11.1, the case S6-f: the flag of the chain is read on the live network.
+    // The test needs a chain and a wallet, so it runs only with the feature `live`.
+    if !cfg!(feature = "live") {
+        return;
+    }
+    let netuid = std::env::var("PGFIN_NETUID").unwrap_or_else(|_| "1".to_string());
+    let network = std::env::var("PGFIN_NETWORK").unwrap_or_else(|_| "test".to_string());
+    let output = std::process::Command::new("btcli")
+        .args([
+            "query",
+            "subnet-hyperparameters",
+            "--netuid",
+            &netuid,
+            "-n",
+            &network,
+            "--json",
+        ])
+        .output()
+        .expect("btcli reads the hyperparameters of the subnet");
+    assert!(
+        output.status.success(),
+        "btcli read the hyperparameters of the subnet {netuid} on {network}"
+    );
+    let text = String::from_utf8_lossy(&output.stdout);
+    let json: Value = serde_json::from_str(&text).expect("the answer of btcli is JSON");
+    let flag = live_flag(&json, "commit_reveal_weights_enabled");
+    assert_eq!(
+        flag,
+        Some(true),
+        "the chain of the subnet {netuid} on {network} does not commit the weights: {text}"
     );
 });
+
+/// The value of a flag of the chain, wherever the answer of the chain carries it.
+fn live_flag(value: &Value, name: &str) -> Option<bool> {
+    match value {
+        Value::Object(map) => {
+            for (key, item) in map {
+                if key == name {
+                    return item.as_bool();
+                }
+                if let Some(flag) = live_flag(item, name) {
+                    return Some(flag);
+                }
+            }
+            None
+        }
+        Value::Array(items) => items.iter().find_map(|item| live_flag(item, name)),
+        _ => None,
+    }
+}
 
 spec_test!(s6_ema_keyed_by_hotkey_and_reset_on_uid_recycle, {
     // Section 7.6: the map is keyed by hotkey, so a new hotkey on a recycled UID starts at
@@ -2566,8 +3060,80 @@ spec_test!(s6_ema_keyed_by_hotkey_and_reset_on_uid_recycle, {
 });
 
 spec_test!(s6_empty_round_does_not_submit, {
-    todo!(
-        "the weight setter of section 6.6 (CM-21): no eligible miner in any tier means no set_weights call"
+    // Section 11.1, the case S6-h: a round without an eligible miner in any tier submits
+    // nothing, so the chain never sees an empty weight vector.
+    let sidecar = Arc::new(WeightSidecar::new("test"));
+    let setter = weight_setter(&sidecar);
+
+    let empty = runtime().block_on(setter.submit(&BTreeMap::new()));
+    assert!(!empty.ok, "the round without an answer submits nothing");
+    assert_eq!(
+        empty.error_code.as_deref(),
+        Some("EMPTY_WEIGHT_VECTOR"),
+        "the round without an answer says why it submits nothing"
+    );
+    assert!(
+        sidecar.submissions().is_empty(),
+        "the chain never sees the weights of a round without an answer"
+    );
+
+    let unknown = BTreeMap::from([("hotkey-of-a-stranger".to_string(), 0.9)]);
+    let unknown = runtime().block_on(setter.submit(&unknown));
+    assert!(
+        !unknown.ok,
+        "a round whose miners are not in the metagraph submits nothing"
+    );
+    assert_eq!(
+        unknown.error_code.as_deref(),
+        Some("BELOW_MIN_ALLOWED_WEIGHTS"),
+        "the round whose miners are not in the metagraph says why it submits nothing"
+    );
+    assert!(
+        sidecar.submissions().is_empty(),
+        "the chain never sees the weights of a round whose miners are not in the metagraph"
+    );
+
+    // The chain asks for no weight at all and the miners of the round are not in the
+    // metagraph: the vector is empty, and an empty extrinsic is never submitted.
+    let sidecar = Arc::new(WeightSidecar::new("test").with_min_allowed_weights(0));
+    let setter = weight_setter(&sidecar);
+    let unknown = BTreeMap::from([("hotkey-of-a-stranger".to_string(), 0.9)]);
+    let unknown = runtime().block_on(setter.submit(&unknown));
+    assert!(
+        !unknown.ok,
+        "a round whose miners are not in the metagraph submits nothing"
+    );
+    assert_eq!(
+        unknown.error_code.as_deref(),
+        Some("EMPTY_WEIGHT_VECTOR"),
+        "the round whose miners are not in the metagraph says why it submits nothing"
+    );
+    assert!(
+        sidecar.submissions().is_empty(),
+        "the chain never sees the weights of a round whose miners are not in the metagraph"
+    );
+
+    // The chain asks for three weights and the round holds two, so the setter skips the
+    // submission instead of sending an extrinsic that the chain would refuse.
+    let sidecar = Arc::new(WeightSidecar::new("test").with_min_allowed_weights(3));
+    let setter = weight_setter(&sidecar);
+    let two = BTreeMap::from([
+        ("miner-hotkey-1".to_string(), 0.6),
+        ("miner-hotkey-2".to_string(), 0.4),
+    ]);
+    let result = runtime().block_on(setter.submit(&two));
+    assert!(
+        !result.ok,
+        "a round below the minimum of the chain submits nothing"
+    );
+    assert_eq!(
+        result.error_code.as_deref(),
+        Some("BELOW_MIN_ALLOWED_WEIGHTS"),
+        "the round below the minimum of the chain says why it submits nothing"
+    );
+    assert!(
+        sidecar.submissions().is_empty(),
+        "the chain never sees the weights of a round below its minimum"
     );
 });
 

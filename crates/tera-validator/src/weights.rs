@@ -9,8 +9,12 @@ use std::sync::Arc;
 
 use tera_core::types::WeightSubmitResult;
 use tera_scoring::constants::SCORING_VERSION;
+use tera_scoring::weight_vector;
 use tera_sidecar_client::{ChainSnapshot, Sidecar, SidecarError, SyncRequest};
 use thiserror::Error;
+
+/// The network of a local run, the one the commit-reveal rule does not touch.
+pub const LOCAL_NETWORK: &str = "local";
 
 /// Why the validator may not set weights.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -65,6 +69,11 @@ impl WeightSetter {
 
     /// Check that the chain will take the weights of this validator.
     ///
+    /// The network `local` is exempt from the commit-reveal rule: the chain of a local
+    /// run takes the weights as they are and never refuses them, so a local run is not
+    /// stopped by a flag that only the chain of a testnet carries. Every other network
+    /// refuses to start when the commit-reveal is off.
+    ///
     /// # Errors
     ///
     /// Returns [`ReadyError`] when the commit-reveal is off, when the hotkey of the
@@ -77,7 +86,8 @@ impl WeightSetter {
             .map_err(|error| ReadyError::Sidecar(error.to_string()))?;
         let snapshot = self.snapshot().await?;
 
-        if !snapshot.hyperparameters.commit_reveal_weights_enabled {
+        if !snapshot.hyperparameters.commit_reveal_weights_enabled && ping.network != LOCAL_NETWORK
+        {
             return Err(ReadyError::CommitRevealDisabled);
         }
         let permitted = snapshot
@@ -98,9 +108,11 @@ impl WeightSetter {
 
     /// Submit the weights of the round.
     ///
-    /// The weights are keyed by hotkey; the hotkeys that are not in the metagraph are
-    /// left out. The call is skipped when the vector is empty, or when the chain has
-    /// not yet passed the rate limit of the validator.
+    /// The weights are keyed by hotkey; the vector of the section 7.6 is built first,
+    /// with the minimum of the chain as its floor, and the hotkeys that are not in the
+    /// metagraph are left out. The call is skipped when the vector is empty, when the
+    /// vector holds fewer entries than the chain asks for, or when the chain has not
+    /// yet passed the rate limit of the validator.
     pub async fn submit(&self, weights: &BTreeMap<String, f64>) -> WeightSubmitResult {
         let snapshot = match self.snapshot().await {
             Ok(snapshot) => snapshot,
@@ -113,9 +125,19 @@ impl WeightSetter {
             }
         };
 
-        let mut entries: Vec<(u16, f64)> = weights
+        let min_allowed =
+            usize::try_from(snapshot.hyperparameters.min_allowed_weights).unwrap_or(0);
+        let vector = weight_vector(weights, min_allowed);
+        if vector.is_empty() {
+            return WeightSubmitResult {
+                ok: false,
+                block: None,
+                error_code: Some("EMPTY_WEIGHT_VECTOR".to_string()),
+            };
+        }
+
+        let mut entries: Vec<(u16, f64)> = vector
             .iter()
-            .filter(|(_, weight)| **weight > 0.0)
             .filter_map(|(hotkey, weight)| {
                 snapshot
                     .neurons
@@ -124,6 +146,15 @@ impl WeightSetter {
                     .map(|neuron| (neuron.uid, *weight))
             })
             .collect();
+        if entries.len() < min_allowed {
+            return WeightSubmitResult {
+                ok: false,
+                block: None,
+                error_code: Some("BELOW_MIN_ALLOWED_WEIGHTS".to_string()),
+            };
+        }
+        // The chain asks for no weight at all: the hotkeys that are not in the metagraph
+        // left the vector empty, and an empty extrinsic is never submitted.
         if entries.is_empty() {
             return WeightSubmitResult {
                 ok: false,

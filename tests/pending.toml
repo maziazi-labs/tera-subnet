@@ -10,9 +10,6 @@
 # The scoring engine (CM-09 to CM-11): the raw score, the penalties, and the boundaries.
 
 # The deduplication and the clusters (CM-10).
-"scoring_formula::dedup_order_is_deterministic" = "T-10"
-"scoring_formula::champion_copy_gets_no_deduplication" = "T-10"
-"scoring_formula::cluster_closure_merges_by_coldkey" = "T-10"
 
 # The adversarial scenarios (CM-06): the 51 cases of Dokumentasi.md section 11.1.
 #
@@ -28,12 +25,5 @@
 # S5, the injection and the resource exhaustion (CM-12, CM-15, CM-19, CM-20).
 
 # S6, the weight-copying validator (CM-09, CM-11, CM-21).
-"adversarial_sim::s6_weight_setter_uses_setweights_through_sidecar" = "T-21"
-"adversarial_sim::s6_refuses_start_when_commit_reveal_disabled" = "T-21"
-"adversarial_sim::s6_version_key_is_scoring_version" = "T-21"
-"adversarial_sim::s6_copier_loses_when_rankings_shift" = "T-21"
-"adversarial_sim::s6_static_ranking_copier_matches_honest_documented_limit" = "T-21"
-"adversarial_sim::s6_live_commit_reveal_flag_enabled" = "T-21"
-"adversarial_sim::s6_empty_round_does_not_submit" = "T-21"
 
 # The index rules of the guard and the coverage of the corpus (CM-12).

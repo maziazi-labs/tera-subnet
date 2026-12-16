@@ -15,6 +15,10 @@
 # The check prints the evidence the acceptance asks for: one signed validator to
 # miner round trip through two sidecars, and one set_weights accepted on the testnet.
 #
+# The mode soak asks the miners of the metagraph, so it needs a subnet with at least
+# three distinct miner endpoints, it walks the rounds of the chain instead of calling
+# the validator ten times in one block, and it waits for the reveal of the weights.
+#
 # The password of a wallet never goes on the command line; set BT_WALLET_PASSWORD_FILE
 # when the wallets of the check have one.
 
@@ -33,7 +37,7 @@ MINER_PORT="${PGFIN_MINER_PORT:-8091}"
 MINER_IP="${PGFIN_MINER_IP:-}"
 MINER_RUNTIME_DIR="${PGFIN_MINER_RUNTIME_DIR:-/tmp/tera-miner}"
 VALIDATOR_RUNTIME_DIR="${PGFIN_VALIDATOR_RUNTIME_DIR:-/tmp/tera-validator}"
-WAIT_REVEAL="${PGFIN_WAIT_REVEAL:-0}"
+WAIT_REVEAL="${PGFIN_WAIT_REVEAL:-}"
 
 MODE=""
 MINER_PID=""
@@ -75,6 +79,16 @@ case "$MODE" in
     skeleton | soak) ;;
     *) fail "unknown mode $MODE" ;;
 esac
+
+# The soak waits for the reveal of the weights, so the reveal is verified by default in
+# that mode. The skeleton keeps the old default and waits only when the operator asks.
+if [ -z "$WAIT_REVEAL" ]; then
+    if [ "$MODE" = "soak" ]; then
+        WAIT_REVEAL="${PGFIN_SOAK_WAIT_REVEAL:-900}"
+    else
+        WAIT_REVEAL=0
+    fi
+fi
 
 log "check_testnet: mode $MODE, network $NETWORK"
 [ -n "$NETUID" ] || fail "PGFIN_NETUID is not set; the subnet of the check is unknown"
@@ -145,6 +159,20 @@ MIN_ALLOWED_WEIGHTS="$(read_hyperparameter min_allowed_weights "$HYPERPARAMETERS
 [ -n "$MIN_ALLOWED_WEIGHTS" ] && log "check_testnet: min_allowed_weights is $MIN_ALLOWED_WEIGHTS"
 WEIGHTS_VERSION="$(read_hyperparameter weights_version "$HYPERPARAMETERS")"
 [ -n "$WEIGHTS_VERSION" ] && log "check_testnet: weights_version is $WEIGHTS_VERSION"
+
+# The soak asks the miners of the metagraph, so the metagraph must hold at least three
+# distinct endpoints. A subnet with one miner proves the round trip, not a subnet.
+if [ "$MODE" = "soak" ]; then
+    MIN_ENDPOINTS="${PGFIN_SOAK_MIN_ENDPOINTS:-3}"
+    METAGRAPH="$(btcli query metagraph --netuid "$NETUID" -n "$NETWORK" --json 2>/dev/null || true)"
+    ENDPOINTS="$(printf '%s' "$METAGRAPH" | jq -r '
+        [ .axons[]? | select((.ip // 0) != 0) | "\(.ip):\(.port // 0)" ] | unique | length
+    ' 2>/dev/null || printf '0')"
+    [ -n "$ENDPOINTS" ] || ENDPOINTS=0
+    log "check_testnet: the metagraph of the subnet $NETUID holds $ENDPOINTS distinct miner endpoints"
+    [ "$ENDPOINTS" -ge "$MIN_ENDPOINTS" ] \
+        || fail "the metagraph of the subnet $NETUID holds $ENDPOINTS distinct miner endpoints, the soak needs at least $MIN_ENDPOINTS"
+fi
 
 # ---------------------------------------------------------------------------
 # 3. The binaries.
@@ -272,20 +300,43 @@ log "check_testnet: the signed round trip and the accepted set_weights are print
 
 if [ "$MODE" = "soak" ]; then
     rounds="${PGFIN_SOAK_ROUNDS:-10}"
-    log "check_testnet: step 5b, the soak of $rounds rounds"
-    round=2
-    while [ "$round" -le "$rounds" ]; do
-        set +e
-        run_validator >/dev/null
-        status="$?"
-        set -e
-        if [ "$status" -ne 0 ]; then
-            fail "the round $round of the soak failed"
-        fi
-        log "check_testnet: round $round of $rounds is through"
-        round=$((round + 1))
+    min_rounds="${PGFIN_SOAK_MIN_ROUNDS:-3}"
+    round_timeout="${PGFIN_SOAK_ROUND_TIMEOUT:-3600}"
+    poll="${PGFIN_SOAK_POLL_SECONDS:-30}"
+    log "check_testnet: step 5b, the soak of $rounds rounds over at least $min_rounds distinct rounds"
+    previous_round=0
+    distinct=0
+    attempt=1
+    while [ "$attempt" -le "$rounds" ]; do
+        waited=0
+        current_round=""
+        while :; do
+            set +e
+            run_validator >/dev/null
+            status="$?"
+            set -e
+            [ "$status" -eq 0 ] \
+                || fail "the round $attempt of the soak failed"
+            current_round="$(sed -n 's/.*the chain is in the round \([0-9][0-9]*\).*/\1/p' /tmp/tera-validator.log | tail -1)"
+            [ -n "$current_round" ] \
+                || fail "the validator did not print the round of the chain"
+            if [ "$current_round" -gt "$previous_round" ]; then
+                break
+            fi
+            [ "$waited" -lt "$round_timeout" ] \
+                || fail "the chain stayed in the round $current_round for more than $round_timeout s"
+            log "check_testnet: the chain is still in the round $current_round, waiting for the next one"
+            sleep "$poll"
+            waited=$((waited + poll))
+        done
+        previous_round="$current_round"
+        distinct=$((distinct + 1))
+        log "check_testnet: the round $current_round of the chain is through, $distinct of $rounds"
+        attempt=$((attempt + 1))
     done
-    log "check_testnet: $rounds rounds are through"
+    [ "$distinct" -ge "$min_rounds" ] \
+        || fail "the soak covered $distinct distinct rounds of the chain, at least $min_rounds are needed"
+    log "check_testnet: the soak covered $distinct distinct rounds of the chain"
 fi
 
 # ---------------------------------------------------------------------------
@@ -305,7 +356,8 @@ if [ "$WAIT_REVEAL" -gt 0 ]; then
         waited=$((waited + 10))
     done
     [ "$revealed" -eq 1 ] || fail "the weights were not revealed within $WAIT_REVEAL s"
-    log "check_testnet: the weights are revealed"
+    revealed_entries="$(printf '%s' "$weights" | jq -r 'length' 2>/dev/null || printf '0')"
+    log "check_testnet: the weights are revealed, $revealed_entries entries"
 else
     log "check_testnet: step 6 skipped; set PGFIN_WAIT_REVEAL to the number of seconds to wait for the reveal"
 fi
