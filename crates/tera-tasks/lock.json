@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "tasks": {
+    "job_17a_multi_join": {
+      "family": "job",
+      "image_digest": "sha256:dd3f3bc5ceb177ca1ab6d8ce59f7e2a50fa6949449fc2472089f9ad2ee98c15a",
+      "postgres_version": 16,
+      "arch": "x86_64",
+      "r0": 17289,
+      "c0": 47622.23,
+      "l0": 111,
+      "baseline_wall_ms": 164,
+      "statement_timeout_ms": 5000,
+      "allowed_tenants": null
+    },
+    "oss_django_orm_pagination": {
+      "family": "django",
+      "image_digest": "sha256:df5a37aa39dec4b57cd8e5bddf40387948f4be374e428861eeaa9ae6b831e296",
+      "postgres_version": 16,
+      "arch": "x86_64",
+      "r0": 14256,
+      "c0": 25604.56,
+      "l0": 62,
+      "baseline_wall_ms": 282,
+      "statement_timeout_ms": 5000,
+      "allowed_tenants": [
+        9,
+        8,
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1
+      ]
+    },
+    "oss_supabase_audit_filter": {
+      "family": "audit",
+      "image_digest": "sha256:18043ca2dd97e7a99ddf327b5e2f028e10526f78caf29e854a1b4ff259dd30bf",
+      "postgres_version": 16,
+      "arch": "x86_64",
+      "r0": 75087,
+      "c0": 180623.21,
+      "l0": 88,
+      "baseline_wall_ms": 745,
+      "statement_timeout_ms": 7450,
+      "allowed_tenants": null
+    },
+    "tpch_q09_profit_measure": {
+      "family": "tpch",
+      "image_digest": "sha256:f1ccacc2b38c167b51b94f6520713edb336568b148c5c16ff47fdece31705904",
+      "postgres_version": 16,
+      "arch": "x86_64",
+      "r0": 76664,
+      "c0": 21162.62,
+      "l0": 100,
+      "baseline_wall_ms": 103,
+      "statement_timeout_ms": 5000,
+      "allowed_tenants": null
+    },
+    "tpch_q18_large_volume": {
+      "family": "tpch",
+      "image_digest": "sha256:f1ccacc2b38c167b51b94f6520713edb336568b148c5c16ff47fdece31705904",
+      "postgres_version": 16,
+      "arch": "x86_64",
+      "r0": 26020,
+      "c0": 63880.02,
+      "l0": 79,
+      "baseline_wall_ms": 359,
+      "statement_timeout_ms": 5000,
+      "allowed_tenants": null
+    }
+  }
+}
