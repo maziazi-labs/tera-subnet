@@ -1,0 +1,95 @@
+name: measure-anchors
+
+# The measurement job of the sandbox (Dokumentasi.md section 8.8).
+#
+# The workflow runs the anchor of the five tasks on the published images, measures the
+# buffers, the cost, the wall time, the rows, and the size of the domain, and writes
+# `crates/tera-tasks/lock.json` through `tera-finops lock-task`. The rules of section 8.5
+# are the rules of `tera_tasks::lock_task`, so the workflow never clamps or replaces a
+# measurement: a task that cannot pass fails the run and the lock is not written.
+#
+# It runs on `ubuntu-24.04` because the images are `linux/amd64` and the lock records the
+# architecture of the measurement (section 8.5, R-15). The run is dispatched by hand after
+# `sandbox-images` published new digests: nothing is built or measured after the release tag.
+#
+# The input `digests` is required: one `FAMILY=sha256:…` pair per family, separated by commas,
+# taken from the run summary of `sandbox-images`. A default would measure whatever image it
+# named and not the images of this release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      digests:
+        description: "FAMILY=sha256:DIGEST pairs, separated by commas"
+        required: true
+        type: string
+      sample_sets:
+        description: "The sampled parameter sets of every task (200 passes section 8.5)"
+        required: false
+        default: "200"
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: measure-anchors-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    name: measure the anchors and write the lock
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Log in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Measure the anchors and write the lock
+        env:
+          DIGESTS: ${{ inputs.digests }}
+          SAMPLES: ${{ inputs.sample_sets || '200' }}
+        run: |
+          set -euo pipefail
+          images=()
+          IFS=',' read -r -a pairs <<< "$DIGESTS"
+          for pair in "${pairs[@]}"; do
+            images+=("--image" "${pair%%=*}=ghcr.io/maziazi-labs/tera-subnet-sandbox-${pair%%=*}@${pair#*=}")
+          done
+          packages/measure-anchors.sh \
+            --out "$RUNNER_TEMP/anchors" \
+            --sample-sets "$SAMPLES" \
+            "${images[@]}"
+      - name: The lock holds every task
+        run: |
+          set -euo pipefail
+          lock=crates/tera-tasks/lock.json
+          count="$(jq -r '.tasks | length' "$lock")"
+          if [ "$count" -ne 5 ]; then
+            echo "the lock holds $count tasks, five are needed" >&2
+            exit 1
+          fi
+          jq -r '.schema_version, (.tasks | keys)' "$lock"
+      # Both paths in one directory: the artifact of several paths is rooted at their least
+      # common ancestor, so the lock would not land at `crates/tera-tasks/lock.json` after
+      # `gh run download`.
+      - name: Collect the lock and the measurements
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/artifacts/crates/tera-tasks" "$RUNNER_TEMP/artifacts/measurements"
+          if [ -f crates/tera-tasks/lock.json ]; then
+            cp crates/tera-tasks/lock.json "$RUNNER_TEMP/artifacts/crates/tera-tasks/lock.json"
+          fi
+          if [ -d "$RUNNER_TEMP/anchors/measurements" ]; then
+            find "$RUNNER_TEMP/anchors/measurements" -name '*.json' \
+              -exec cp {} "$RUNNER_TEMP/artifacts/measurements/" \;
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: anchor-measurements
+          path: ${{ runner.temp }}/artifacts
+          if-no-files-found: warn

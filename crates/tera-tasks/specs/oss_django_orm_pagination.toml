@@ -2,8 +2,9 @@
 #
 # The schema is the one of Appendix A.5; the generator holds 1.5 million rows.
 #
-# The tenants of the first parameter are the tenants of the lock file, which the measurement of
-# the anchor writes when a tenant holds at least 20,050 rows.
+# The domain of the first parameter is the range of the tenants of the generator: `load.sql`
+# holds the tenants 1 to 200. The measurement of the anchor narrows the range to the tenants of
+# the lock file, which it writes when a tenant holds at least 20,050 rows.
 
 task_id = "oss_django_orm_pagination"
 tier = "index_tuning"
@@ -25,7 +26,7 @@ ORDER BY t.created_at DESC, t.id DESC OFFSET $2 LIMIT 50;
 param_specs = [{ name = "tenant", pg_type = "int4" }, { name = "offset", pg_type = "int8" }]
 
 param_domains = [
-  { name = "tenant", kind = "choice", spec = { values = [101, 205, 317, 422, 538, 649, 760, 871] } },
+  { name = "tenant", kind = "int_range", spec = { min = 1, max = 200, step = 1 } },
   { name = "offset", kind = "int_range", spec = { min = 0, max = 20000, step = 50 } },
 ]
 

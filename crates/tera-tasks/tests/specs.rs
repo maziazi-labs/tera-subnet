@@ -262,8 +262,8 @@ fn a_draw_holds_the_values_of_its_domains() {
         other => panic!("the draw holds the tenant {other:?}"),
     };
     assert!(
-        [101, 205, 317, 422, 538, 649, 760, 871].contains(&tenant),
-        "the tenant {tenant} is one of the tenants of the domain"
+        (1..=200).contains(&tenant),
+        "the tenant {tenant} is one of the tenants of the dataset"
     );
     let offset = match set.value("offset") {
         Some(ParamValue::Integer(value)) => *value,
