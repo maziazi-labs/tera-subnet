@@ -448,7 +448,15 @@ impl RoundRunner {
     pub async fn run(&self, round_id: u64) -> Result<RoundRecord, RoundError> {
         if let Some(record) = self.store.load_round(round_id)? {
             // The record is the proof that the round happened: a repeated run returns it
-            // without submitting weights or moving any state again.
+            // without submitting weights or moving any state again. The champion is saved
+            // after the record; if the run stopped between the two writes, the repeated
+            // run finishes the save. A newer champion of a later round is left alone.
+            if let Some(champion) = record.champion_after.as_ref() {
+                let stored = self.store.load_champion(&record.task_id)?;
+                if stored.as_ref() != Some(champion) && stored == record.champion_before {
+                    self.store.save_champion(champion)?;
+                }
+            }
             return Ok(record);
         }
         let setup = self.setup(round_id).await?;
@@ -539,11 +547,15 @@ impl RoundRunner {
             ema_cold_start: tier_update.cold_start,
         };
 
+        self.store.save_ema(&state)?;
+        // The record is written before the champion: the average is already guarded by
+        // `last_update_round`, and a run that stops before the record leaves the champion
+        // untouched so the repeated round counts the champion once. A run that stops
+        // between the record and the champion is finished by the repeated run.
+        self.store.save_round(&record)?;
         if let Some(champion) = champion_after.as_ref() {
             self.store.save_champion(champion)?;
         }
-        self.store.save_ema(&state)?;
-        self.store.save_round(&record)?;
 
         Ok(record)
     }
