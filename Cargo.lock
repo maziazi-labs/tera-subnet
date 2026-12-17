@@ -2220,6 +2220,10 @@ dependencies = [
  "serde_json",
  "sha2",
  "tera-core",
+ "tera-sandbox",
+ "tera-sql",
+ "tera-tasks",
+ "tokio",
 ]
 
 [[package]]

@@ -262,21 +262,42 @@ fn a_draw_holds_the_values_of_its_domains() {
         other => panic!("the draw holds the tenant {other:?}"),
     };
     assert!(
-        [101, 205, 317, 422, 538, 649, 760, 871].contains(&tenant),
-        "the tenant {tenant} is one of the tenants of the domain"
+        (1..=200).contains(&tenant),
+        "the tenant {tenant} is one of the tenants of the dataset"
     );
     let offset = match set.value("offset") {
         Some(ParamValue::Integer(value)) => *value,
         other => panic!("the draw holds the offset {other:?}"),
     };
     assert!(
-        (0..=20_000).contains(&offset) && offset % 50 == 0,
+        (0..=1_000).contains(&offset) && offset % 50 == 0,
         "the offset {offset} is one of the offsets of the domain"
     );
     assert_eq!(
         set.ordered(&spec).len(),
         2,
         "the draw holds one value per parameter of the signature"
+    );
+}
+
+/// The threshold of the large volume order task stays below the largest sum of an order (four
+/// line items of at most 50 each, so 200): a higher threshold selects no order at all.
+#[test]
+fn the_threshold_of_q18_stays_below_the_largest_order_sum() {
+    let spec = spec_of("tpch_q18_large_volume");
+    let domain = spec
+        .param_domains
+        .iter()
+        .find(|domain| domain.name == "qty")
+        .unwrap_or_else(|| panic!("the task holds the qty domain"));
+    let parsed = DomainSpec::read(&domain.name, domain.kind, &domain.spec)
+        .unwrap_or_else(|error| panic!("the qty domain: {error}"));
+    let DomainSpec::IntRange { max, .. } = parsed else {
+        panic!("the qty domain is an int range");
+    };
+    assert!(
+        max < 200,
+        "the largest threshold {max} stays below the largest order sum of 200"
     );
 }
 

@@ -5,6 +5,7 @@
 mod docs;
 mod gates;
 mod language;
+mod measure;
 mod protect;
 mod schema;
 mod scoring_version;
@@ -47,6 +48,7 @@ fn usage() {
     eprintln!("  scoring-version-check [--base <ref>] [--title <title>]");
     eprintln!("  sync-docs [--check]");
     eprintln!("  docs-guard [--base <ref>] [--docs-not-needed]");
+    measure::usage();
 }
 
 /// Root of the git working tree, or the current directory outside git.
@@ -97,6 +99,7 @@ fn main() -> ExitCode {
         "scoring-version-check" => scoring_version::run(rest),
         "sync-docs" => docs::sync_docs(rest),
         "docs-guard" => docs::docs_guard(rest),
+        "measure-anchors" => measure::run(rest),
         "help" | "--help" | "-h" => {
             usage();
             Ok(())

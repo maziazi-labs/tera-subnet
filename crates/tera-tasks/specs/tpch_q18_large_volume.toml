@@ -24,8 +24,11 @@ ORDER BY o_totalprice DESC, o_orderdate, o_orderkey LIMIT 100;
 
 param_specs = [{ name = "qty", pg_type = "numeric" }, { name = "order_date", pg_type = "date" }]
 
+# The sum of one order can reach 200 and no more: `load.sql` gives every order four line items
+# of at most 50 each. A threshold of 250 selects no order at all (run 49974692131 measured zero
+# rows on every set), so the domain stays below the maximum of the generator.
 param_domains = [
-  { name = "qty", kind = "int_range", spec = { min = 250, max = 300 } },
+  { name = "qty", kind = "int_range", spec = { min = 150, max = 170 } },
   { name = "order_date", kind = "date_range", spec = { start = "1992-01-01", end = "1994-12-31" } },
 ]
 

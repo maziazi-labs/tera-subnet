@@ -2,8 +2,16 @@
 #
 # The schema is the one of Appendix A.5; the generator holds 1.5 million rows.
 #
-# The tenants of the first parameter are the tenants of the lock file, which the measurement of
-# the anchor writes when a tenant holds at least 20,050 rows.
+# The domain of the first parameter is the range of the tenants of the generator: `load.sql`
+# holds the tenants 1 to 200. The measurement of the anchor narrows the range to the tenants of
+# the lock file, which it writes when a tenant holds at least 20,050 rows.
+#
+# The domain of the second parameter stops at 1,000 and not at 20,000: the planner evaluates
+# the correlated `count(*)` subquery once per row the OFFSET skips, so the baseline grows with
+# the offset and the rows of the tenant. With the offset up to 20,000 and the tenants of the
+# lock (20,706 to 256,382 rows) the baseline runs 10 to 52 seconds, above the 2,000 ms rule of
+# section 8.5 and the 20 s statement timeout of the reader role (measured on 2026-12-17,
+# issue #109). At 1,000 every set stays below 5 seconds and the anchor fits the rule.
 
 task_id = "oss_django_orm_pagination"
 tier = "index_tuning"
@@ -25,8 +33,8 @@ ORDER BY t.created_at DESC, t.id DESC OFFSET $2 LIMIT 50;
 param_specs = [{ name = "tenant", pg_type = "int4" }, { name = "offset", pg_type = "int8" }]
 
 param_domains = [
-  { name = "tenant", kind = "choice", spec = { values = [101, 205, 317, 422, 538, 649, 760, 871] } },
-  { name = "offset", kind = "int_range", spec = { min = 0, max = 20000, step = 50 } },
+  { name = "tenant", kind = "int_range", spec = { min = 1, max = 200, step = 1 } },
+  { name = "offset", kind = "int_range", spec = { min = 0, max = 1000, step = 50 } },
 ]
 
 result_order = "ordered"
