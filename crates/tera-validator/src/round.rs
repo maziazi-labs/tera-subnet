@@ -446,6 +446,11 @@ impl RoundRunner {
     /// round is not ready, when the task of the round is not known, when the
     /// evaluation in the sandbox fails, or when the store cannot be written.
     pub async fn run(&self, round_id: u64) -> Result<RoundRecord, RoundError> {
+        if let Some(record) = self.store.load_round(round_id)? {
+            // The record is the proof that the round happened: a repeated run returns it
+            // without submitting weights or moving any state again.
+            return Ok(record);
+        }
         let setup = self.setup(round_id).await?;
         let task = setup.task;
         let champion_before = self.store.load_champion(&task.task_id)?;
@@ -749,9 +754,19 @@ impl RoundRunner {
             tier_scores.insert(answer.miner.identity.hotkey.clone(), 0.0);
             touched.insert(answer.miner.identity.hotkey.clone());
         }
+        let previous = state.tier(&tier);
+        if state.last_update_round.get(&tier) == Some(&round_id) {
+            // The average already took this round (a repeated round after a crash
+            // between the average and the record): a second update would count the
+            // same data twice.
+            return Ok(TierUpdate {
+                state,
+                weights: previous,
+                cold_start,
+            });
+        }
         let n_miners = entries.len().max(1);
         let new_weights = tier_weights(&tier_scores, n_miners);
-        let previous = state.tier(&tier);
         // The step 5 of the section 7.6: a round in which no miner is eligible skips the
         // update, so that a round without an improvement never erodes the tier.
         if new_weights.is_empty() {

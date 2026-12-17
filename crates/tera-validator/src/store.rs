@@ -186,13 +186,22 @@ impl Store {
 
     /// Read the record of a round.
     ///
+    /// A round that was not recorded yet is no error, so a repeated run can tell that
+    /// there is no record to return.
+    ///
     /// # Errors
     ///
     /// Returns [`StoreError`] when the file cannot be read or is not a record.
-    pub fn load_round(&self, round_id: u64) -> Result<RoundRecord, StoreError> {
+    pub fn load_round(&self, round_id: u64) -> Result<Option<RoundRecord>, StoreError> {
         let path = self.round_path(round_id);
-        let text = fs::read_to_string(&path)?;
-        serde_json::from_str(&text).map_err(|source| StoreError::Record { round_id, source })
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(StoreError::Io(error)),
+        };
+        serde_json::from_str(&text)
+            .map(Some)
+            .map_err(|source| StoreError::Record { round_id, source })
     }
 
     /// Write the champion of a task.
