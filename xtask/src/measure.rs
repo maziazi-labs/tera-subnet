@@ -481,14 +481,19 @@ fn sample_sets_for(
     set
 }
 
-/// The tenants the task `oss_django_orm_pagination` may use (Appendix A.5).
+/// The tenants the task `oss_django_orm_pagination` may use (Appendix A.5), from the
+/// lightest to the heaviest.
+///
+/// The sampling gives the set at its own index the tenant at the same position in this list, so
+/// the anchor set (index 0) lands on the lightest tenant: the correlated subquery of the task
+/// grows with the rows of the tenant, and the anchor has to stay inside the rule of section 8.5.
 async fn allowed_tenants(
     runner: &DockerRunner,
     container: &str,
 ) -> Result<Vec<i64>, crate::Failure> {
     let statement = format!(
         "SELECT tenant_id FROM app_txn GROUP BY tenant_id \
-         HAVING count(*) >= {DJANGO_MIN_TENANT_ROWS} ORDER BY tenant_id"
+         HAVING count(*) >= {DJANGO_MIN_TENANT_ROWS} ORDER BY count(*) ASC, tenant_id"
     );
     let outcome = exec(
         runner,
