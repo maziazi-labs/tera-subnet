@@ -43,7 +43,7 @@ use uuid::Uuid;
 
 use crate::evaluator::{AnchorRows, Evaluator, ParamSets, SetTag};
 use crate::miner_client::{MinerClient, MinerEndpoint};
-use crate::ss58::{blake2b128, public_key_of};
+use crate::ss58::{blake2b128, canonical_hotkey, public_key_of};
 use crate::store::{EmaState, Store, StoreError};
 use crate::tasks::{TaskError, TaskRegistry};
 use crate::weights::WeightSetter;
@@ -723,7 +723,9 @@ impl RoundRunner {
         round_id: u64,
     ) -> Result<TierUpdate, RoundError> {
         let mut state = self.store.load_ema()?;
-        let cold_start = !self.store.ema_path().exists();
+        // A missing file and a repaired file both leave the average empty, and both are a
+        // cold start (section 6.10).
+        let cold_start = state.is_empty();
         let tier = tier_name_of(task.tier);
         let mut tier_scores: BTreeMap<String, f64> = BTreeMap::new();
         let mut touched: BTreeSet<String> = BTreeSet::new();
@@ -783,8 +785,8 @@ impl RoundRunner {
             };
             if self
                 .owner_hotkey
-                .as_ref()
-                .is_some_and(|owner| *owner == neuron.hotkey)
+                .as_deref()
+                .is_some_and(|owner| canonical_hotkey(owner) == canonical_hotkey(&neuron.hotkey))
             {
                 continue;
             }

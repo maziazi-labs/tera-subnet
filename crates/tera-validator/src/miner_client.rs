@@ -133,39 +133,7 @@ impl MinerClient {
             }
         })?;
 
-        let status = response.status();
-        if !status.is_success() {
-            return Err(MinerFailure {
-                reason: RejectReason::MinerHttpError,
-                detail: format!("the miner answered with {status}"),
-            });
-        }
-
-        let mut buffer = Vec::new();
-        let mut stream = response;
-        while let Some(chunk) = stream.chunk().await.map_err(|error| {
-            if error.is_timeout() {
-                MinerFailure {
-                    reason: RejectReason::MinerTimeout,
-                    detail: format!("the answer of the miner did not come in time: {error}"),
-                }
-            } else {
-                MinerFailure {
-                    reason: RejectReason::MinerHttpError,
-                    detail: format!("the answer of the miner broke: {error}"),
-                }
-            }
-        })? {
-            if buffer.len() + chunk.len() > MAX_RESPONSE_BYTES {
-                return Err(MinerFailure {
-                    reason: RejectReason::ResponseInvalid,
-                    detail: format!(
-                        "the answer of the miner is larger than {MAX_RESPONSE_BYTES} bytes"
-                    ),
-                });
-            }
-            buffer.extend_from_slice(&chunk);
-        }
+        let buffer = read_answer(response).await?;
 
         let response: OptimizeResponse =
             serde_json::from_slice(&buffer).map_err(|error| MinerFailure {
@@ -184,6 +152,57 @@ impl MinerClient {
 
         Ok(response)
     }
+}
+
+/// Read the answer of the miner, refusing one that may be larger than the limit.
+///
+/// The announced length is refused before a byte of the body is read, so an oversized
+/// answer is never materialised; the check of the accumulated size is the guard of a
+/// chunk that lies about its length.
+async fn read_answer(response: reqwest::Response) -> Result<Vec<u8>, MinerFailure> {
+    let status = response.status();
+    if !status.is_success() {
+        return Err(MinerFailure {
+            reason: RejectReason::MinerHttpError,
+            detail: format!("the miner answered with {status}"),
+        });
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
+    {
+        return Err(MinerFailure {
+            reason: RejectReason::ResponseInvalid,
+            detail: format!("the answer of the miner is larger than {MAX_RESPONSE_BYTES} bytes"),
+        });
+    }
+
+    let mut buffer = Vec::new();
+    let mut stream = response;
+    while let Some(chunk) = stream.chunk().await.map_err(|error| {
+        if error.is_timeout() {
+            MinerFailure {
+                reason: RejectReason::MinerTimeout,
+                detail: format!("the answer of the miner did not come in time: {error}"),
+            }
+        } else {
+            MinerFailure {
+                reason: RejectReason::MinerHttpError,
+                detail: format!("the answer of the miner broke: {error}"),
+            }
+        }
+    })? {
+        if buffer.len() + chunk.len() > MAX_RESPONSE_BYTES {
+            return Err(MinerFailure {
+                reason: RejectReason::ResponseInvalid,
+                detail: format!(
+                    "the answer of the miner is larger than {MAX_RESPONSE_BYTES} bytes"
+                ),
+            });
+        }
+        buffer.extend_from_slice(&chunk);
+    }
+    Ok(buffer)
 }
 
 /// The failure of an answer that answers another request.
