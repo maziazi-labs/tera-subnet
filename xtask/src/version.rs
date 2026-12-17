@@ -1,5 +1,8 @@
 //! `no-manual-version`: version fields, the changelog, and the release manifest belong to release-please.
 
+use std::collections::BTreeMap;
+use std::path::Path;
+
 use crate::{Failure, git, repo_root};
 
 const MANIFEST_FILES: [&str; 2] = ["CHANGELOG.md", ".release-please-manifest.json"];
@@ -87,11 +90,7 @@ fn pyproject_version(content: &str) -> Option<String> {
     toml_version(content, "project")
 }
 
-const WATCHED: [Watched; 3] = [
-    Watched {
-        path: "Cargo.toml",
-        read: cargo_version,
-    },
+const WATCHED: [Watched; 2] = [
     Watched {
         path: "sidecar/pyproject.toml",
         read: pyproject_version,
@@ -115,6 +114,112 @@ pub fn version_changed(before: Option<&str>, after: Option<&str>) -> bool {
 /// Editing a file that already exists is never a bootstrap.
 pub fn is_bootstrap(exists_at_base: bool, in_diff: bool) -> bool {
     in_diff && !exists_at_base
+}
+
+/// Version map of `.release-please-manifest.json`: package path -> version.
+pub fn manifest_versions(content: &str) -> Option<BTreeMap<String, String>> {
+    let value: serde_json::Value = serde_json::from_str(content).ok()?;
+    let object = value.as_object()?;
+    Some(
+        object
+            .iter()
+            .filter_map(|(path, version)| {
+                version
+                    .as_str()
+                    .map(|version| (path.clone(), version.to_string()))
+            })
+            .collect(),
+    )
+}
+
+/// Seeding new member paths at the repository version is the V-4 bootstrap; moving or
+/// dropping an existing entry is not.
+pub fn manifest_seed_only(
+    before: &BTreeMap<String, String>,
+    after: &BTreeMap<String, String>,
+) -> bool {
+    let Some(version) = before.get(".").or_else(|| before.values().next()) else {
+        return false;
+    };
+    before
+        .iter()
+        .all(|(path, value)| after.get(path) == Some(value))
+        && after
+            .iter()
+            .all(|(path, value)| before.contains_key(path) || value == version)
+        && after.len() >= before.len()
+}
+
+/// A member manifest's literal version moved, resolving inherited versions against the base
+/// workspace version.
+pub fn member_version_changed(before: &str, base_workspace: Option<&str>, after: &str) -> bool {
+    let before_version = toml_version(before, "package").or_else(|| {
+        before
+            .lines()
+            .any(|line| line.trim() == "version.workspace = true")
+            .then(|| base_workspace.map(str::to_string))
+            .flatten()
+    });
+    let after_version = toml_version(after, "package");
+    version_changed(before_version.as_deref(), after_version.as_deref())
+}
+
+fn member_manifest(path: &str) -> bool {
+    path == "xtask/Cargo.toml"
+        || (path.starts_with("crates/")
+            && path.ends_with("/Cargo.toml")
+            && path.matches('/').count() == 2)
+}
+
+fn members_carry_version(root: &Path, version: &str) -> bool {
+    let literal = |path: &Path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| toml_version(&text, "package"))
+    };
+    if literal(&root.join("xtask/Cargo.toml")).as_deref() != Some(version) {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(root.join("crates")) else {
+        return false;
+    };
+    let mut seen = false;
+    for entry in entries.flatten() {
+        let manifest = entry.path().join("Cargo.toml");
+        if !manifest.is_file() {
+            continue;
+        }
+        seen = true;
+        if literal(&manifest).as_deref() != Some(version) {
+            return false;
+        }
+    }
+    seen
+}
+
+/// A root workspace version may only disappear when every member now carries it literally.
+pub fn root_version_changed(
+    before: Option<&str>,
+    after: Option<&str>,
+    members_match: bool,
+) -> bool {
+    match (before, after) {
+        (Some(before), Some(after)) => before != after,
+        (Some(_), None) => !members_match,
+        _ => false,
+    }
+}
+
+fn manifest_bootstrap(merge_base: &str, root: &Path, file: &str) -> bool {
+    let before = git(&["show", &format!("{merge_base}:{file}")]).ok();
+    let now = std::fs::read_to_string(root.join(file)).ok();
+    let (Some(before), Some(now)) = (
+        before.as_deref().and_then(manifest_versions),
+        now.as_deref().and_then(manifest_versions),
+    ) else {
+        return false;
+    };
+    manifest_seed_only(&before, &now)
 }
 
 fn parse_args(args: &[String]) -> Result<(Option<String>, bool), Failure> {
@@ -159,7 +264,25 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
             println!("no-manual-version: {file} is new, the release-please bootstrap of V-4");
             continue;
         }
+        if file == ".release-please-manifest.json" && manifest_bootstrap(&merge_base, &root, file) {
+            println!("no-manual-version: {file} seeds workspace members at the repository version");
+            continue;
+        }
         problems.push(format!("{file} is owned by release-please"));
+    }
+    let base_root = git(&["show", &format!("{merge_base}:Cargo.toml")]).ok();
+    let base_workspace = base_root.as_deref().and_then(cargo_version);
+    if changed.contains(&"Cargo.toml") {
+        let now = std::fs::read_to_string(root.join("Cargo.toml")).ok();
+        let after = now.as_deref().and_then(cargo_version);
+        let members_match = base_workspace
+            .as_deref()
+            .is_some_and(|version| members_carry_version(&root, version));
+        if root_version_changed(base_workspace.as_deref(), after.as_deref(), members_match) {
+            problems.push(format!(
+                "Cargo.toml: version changed from {base_workspace:?} to {after:?}"
+            ));
+        }
     }
     for watched in &WATCHED {
         if !changed.contains(&watched.path) {
@@ -174,6 +297,13 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
                 "{}: version changed from {:?} to {:?}",
                 watched.path, before, after
             ));
+        }
+    }
+    for file in changed.iter().copied().filter(|file| member_manifest(file)) {
+        let before = git(&["show", &format!("{merge_base}:{file}")]).unwrap_or_default();
+        let now = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+        if member_version_changed(&before, base_workspace.as_deref(), &now) {
+            problems.push(format!("{file}: [package] version changed"));
         }
     }
     if problems.is_empty() {
@@ -231,6 +361,54 @@ mod tests {
         assert!(!is_bootstrap(true, true));
         assert!(!is_bootstrap(false, false));
         assert!(!is_bootstrap(true, false));
+    }
+
+    #[test]
+    fn a_root_removal_needs_the_members_to_carry_the_version() {
+        assert!(!root_version_changed(Some("1.1.0-rc.1"), None, true));
+        assert!(root_version_changed(Some("1.1.0-rc.1"), None, false));
+        assert!(root_version_changed(
+            Some("1.1.0-rc.1"),
+            Some("9.9.9"),
+            true
+        ));
+        assert!(!root_version_changed(None, Some("1.1.0-rc.1"), false));
+    }
+
+    #[test]
+    fn a_member_replacement_keeps_the_version() {
+        let before = "[package]\nname = \"x\"\nversion.workspace = true\n";
+        let after = "[package]\nname = \"x\"\nversion = \"1.1.0-rc.1\"\n";
+        assert!(!member_version_changed(before, Some("1.1.0-rc.1"), after));
+        assert!(member_version_changed(
+            before,
+            Some("1.1.0-rc.1"),
+            &after.replace("1.1.0-rc.1", "9.9.9")
+        ));
+        assert!(member_version_changed(
+            after,
+            None,
+            "[package]\nversion = \"9.9.9\"\n"
+        ));
+        assert!(!member_version_changed(after, None, after));
+    }
+
+    #[test]
+    fn seeding_member_paths_in_the_manifest_is_a_bootstrap() {
+        let before: BTreeMap<String, String> = [(".".to_string(), "1.1.0-rc.1".to_string())]
+            .into_iter()
+            .collect();
+        let mut after = before.clone();
+        after.insert("crates/x".to_string(), "1.1.0-rc.1".to_string());
+        assert!(manifest_seed_only(&before, &after));
+        let mut moved = after.clone();
+        moved.insert("crates/x".to_string(), "9.9.9".to_string());
+        assert!(!manifest_seed_only(&before, &moved));
+        let mut bumped_after = before.clone();
+        bumped_after.insert(".".to_string(), "9.9.9".to_string());
+        bumped_after.insert("crates/x".to_string(), "9.9.9".to_string());
+        assert!(!manifest_seed_only(&before, &bumped_after));
+        assert!(!manifest_seed_only(&after, &before));
     }
 
     #[test]

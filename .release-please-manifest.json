@@ -1,3 +1,14 @@
 {
-  ".": "1.1.0-rc.1"
+  ".": "1.1.0-rc.1",
+  "crates/tera-cli": "1.1.0-rc.1",
+  "crates/tera-core": "1.1.0-rc.1",
+  "crates/tera-miner": "1.1.0-rc.1",
+  "crates/tera-sandbox": "1.1.0-rc.1",
+  "crates/tera-scoring": "1.1.0-rc.1",
+  "crates/tera-sidecar-client": "1.1.0-rc.1",
+  "crates/tera-spec-tests": "1.1.0-rc.1",
+  "crates/tera-sql": "1.1.0-rc.1",
+  "crates/tera-tasks": "1.1.0-rc.1",
+  "crates/tera-validator": "1.1.0-rc.1",
+  "xtask": "1.1.0-rc.1"
 }
