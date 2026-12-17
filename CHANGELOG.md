@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0-rc.1](https://github.com/maziazi-labs/tera-subnet/compare/v1.0.0-rc.1...v1.1.0-rc.1) (2026-12-17)
+
+
+### Features
+
+* **measure:** the anchor measurement harness and the lock of the tasks ([#110](https://github.com/maziazi-labs/tera-subnet/issues/110)) ([90a6a0f](https://github.com/maziazi-labs/tera-subnet/commit/90a6a0f4c8c173462101de12d61eb4e3f48df60c)), refs [#109](https://github.com/maziazi-labs/tera-subnet/issues/109)
+* **validator:** the weight setter hardening ([#106](https://github.com/maziazi-labs/tera-subnet/issues/106)) ([73d5c1a](https://github.com/maziazi-labs/tera-subnet/commit/73d5c1aa384bd0a069a7be29463acc3fed6166a9))
+
+
+### Bug Fixes
+
+* **ci:** trigger release assets and images on the release tag ([#108](https://github.com/maziazi-labs/tera-subnet/issues/108)) ([6849f36](https://github.com/maziazi-labs/tera-subnet/commit/6849f363f98baca4f430a5bae400698e075b1c1d))
+
 ## [1.0.0-rc.1](https://github.com/maziazi-labs/tera-subnet/compare/v0.3.0...v1.0.0-rc.1) (2026-12-15)
 
 
