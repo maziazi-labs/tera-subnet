@@ -3,7 +3,7 @@
     ".github/CODEOWNERS":
       "5bda1e5c3e21bcfba53a60eb73f9094062b884cd733ce2f19878f70782e62e2e",
     ".github/workflows/pipeline.yml":
-      "2ad6c8fcab571edf597e8bc574731c45cd82478d136ab2fd55238e962637856b",
+      "e0853fc787b4bb013fa7a197d241e246d82a31906f3c31067af28b5837f1d398",
     ".sqlfluff":
       "8aa917dc4d4d4c0be6ed1447d318dee9427dfde7e3316ecb71ca4d2f22a20f86",
     "CONTRIBUTING.md":

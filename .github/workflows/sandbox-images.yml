@@ -9,7 +9,7 @@ name: sandbox-images
 # The measurement of the anchor and the lock of the tasks are a pull request of their own
 # (the workflow `sandbox-images` writes the digests, the measurement writes the lock). A
 # release only re-tags the digests of the lock; nothing is measured or built for the
-# sandbox after `release_created`.
+# sandbox after the release tag.
 
 on:
   workflow_dispatch:
@@ -49,7 +49,55 @@ jobs:
       - name: The digest of the image
         run: |
           set -euo pipefail
+          family="${{ matrix.family }}"
           digest="$(docker buildx imagetools inspect \
-            "ghcr.io/maziazi-labs/tera-subnet-sandbox-${{ matrix.family }}:sha-${{ github.sha }}" \
+            "ghcr.io/maziazi-labs/tera-subnet-sandbox-$family:sha-${{ github.sha }}" \
             --format '{{ .Manifest.Digest }}')"
-          echo "digest of ${{ matrix.family }}: $digest"
+          if [ -z "$digest" ]; then
+            echo "the image of the family $family carries no digest" >&2
+            exit 1
+          fi
+          echo "digest of $family: $digest"
+
+  # The four digests in the form the measurement takes them (section 8.8). The measurement
+  # harness of issue #109 reads `FAMILY=sha256:DIGEST` pairs separated by commas and pins every
+  # image by digest, so this job turns the four matrix builds into that one value and writes it
+  # to the run summary. A family without a digest fails the job.
+  digests:
+    name: sandbox digests
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The references of the four families
+        run: |
+          set -euo pipefail
+          pairs=""
+          for family in tpch job audit django; do
+            reference="ghcr.io/maziazi-labs/tera-subnet-sandbox-$family:sha-${{ github.sha }}"
+            digest="$(docker buildx imagetools inspect "$reference" --format '{{ .Manifest.Digest }}')"
+            if [ -z "$digest" ]; then
+              echo "the image of the family $family carries no digest: $reference" >&2
+              exit 1
+            fi
+            echo "the reference of $family is ghcr.io/maziazi-labs/tera-subnet-sandbox-$family@$digest"
+            if [ -n "$pairs" ]; then
+              pairs="$pairs,"
+            fi
+            pairs="$pairs$family=$digest"
+          done
+          {
+            echo "## The digests of the sandbox families"
+            echo ""
+            echo '```'
+            echo "$pairs"
+            echo '```'
+            echo ""
+            echo "The measurement harness of issue #109 takes these pairs as its input."
+          } >> "$GITHUB_STEP_SUMMARY"

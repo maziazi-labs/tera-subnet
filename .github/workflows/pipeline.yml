@@ -351,9 +351,10 @@ jobs:
     # job id carries a hyphen.
     if: always() && needs['ci-gate'].result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [ci-gate]
-    # The outputs of the reusable workflow (`release_created`, `tag_name`, `version`) are
-    # the outputs of this job: a job that calls a reusable workflow inherits them, and the
-    # jobs of a release read them through `needs.versioning.outputs`.
+    # The reusable workflow declares the outputs `release_created`, `tag_name` and `version`,
+    # but they arrive empty at the consumer: `release-please-action` v5 declares no `outputs:`
+    # in its `action.yml`, so the mapping of `cd-versioning.yml` reads nothing. The release is
+    # resolved from the tag of this commit instead, in the job `release-tag` below.
     uses: maziazi-labs/ci-templates/.github/workflows/cd-versioning.yml@v1.5.0
     with:
       use-self-hosted: false
@@ -367,24 +368,76 @@ jobs:
       contents: write
       pull-requests: write
 
-  # The assets of a release (V-12). The job runs when release-please created a release, and
-  # it uploads the three tarballs and the wheel to the GitHub Release of the tag. The names
-  # of the assets are fixed by V-12, and the versions come from release-please (V-3).
+  # The tag of the release (V-3). `release-please` tags the merge of the release pull request,
+  # which is the commit of this push, so the release of this run is the tag that points at
+  # `github.sha`. The manifest is not the signal: after a release it still names the last
+  # version and that release exists, so a manifest read would publish the same release on every
+  # push to `main`. An empty `tag` means "there is no release to publish", and the jobs below
+  # read the output and skip themselves. The job identifier carries a hyphen, so the output is
+  # read with the index syntax.
+  release-tag:
+    name: the tag of the release
+    needs: versioning
+    if: needs.versioning.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The tag is on this commit, so every tag of the repository has to be present, and an
+          # annotated tag resolves to its commit only from the full history.
+          fetch-depth: 0
+      - name: Resolve the tag
+        id: resolve
+        env:
+          REPORTED_TAG: ${{ needs.versioning.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          tags="$(git tag --points-at HEAD --list 'v[0-9]*')"
+          count="$(printf '%s\n' "$tags" | sed '/^$/d' | wc -l | tr -d ' ')"
+          if [ "$count" -gt 1 ]; then
+            echo "the commit carries more than one release tag:" >&2
+            echo "$tags" >&2
+            exit 1
+          fi
+          tag="$tags"
+          if [ -n "$tag" ] && [ -n "${REPORTED_TAG}" ] && [ "$tag" != "${REPORTED_TAG}" ]; then
+            echo "the tag of the commit, ${tag}, differs from the tag of release-please, ${REPORTED_TAG}" >&2
+            exit 1
+          fi
+          if [ -z "$tag" ]; then
+            echo "this commit carries no release: there is nothing to publish"
+            exit 0
+          fi
+          echo "the release is $tag"
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+          } >> "$GITHUB_OUTPUT"
+
+  # The assets of a release (V-12). The job runs when the tag of the release exists, and it
+  # uploads the three tarballs and the wheel to the GitHub Release of the tag. The names of
+  # the assets are fixed by V-12, and the versions come from release-please (V-3).
   release-assets:
     name: release assets
-    needs: versioning
-    if: needs.versioning.outputs.release_created == 'true'
+    needs: release-tag
+    if: needs['release-tag'].outputs.tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
     env:
-      TAG: ${{ needs.versioning.outputs.tag_name }}
+      TAG: ${{ needs['release-tag'].outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # The assets are the assets of the tag, not of the branch.
-          ref: ${{ needs.versioning.outputs.tag_name }}
+          ref: ${{ needs['release-tag'].outputs.tag }}
           fetch-depth: 0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: The parser of PostgreSQL binds its C code with libclang
@@ -414,23 +467,40 @@ jobs:
   # The images of a release (V-12). The runtime image is built for `linux/amd64` on the
   # hosted runner, and the images of the sandbox families are re-tagged from the digests of
   # the lock: the digests that were measured are the ones that are published, and nothing
-  # is built or measured after `release_created` (section 8.8).
+  # is built or measured after the release exists (section 8.8).
   images:
     name: images
-    needs: versioning
-    if: needs.versioning.outputs.release_created == 'true'
+    needs: release-tag
+    if: needs['release-tag'].outputs.tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
     env:
-      VERSION: ${{ needs.versioning.outputs.version }}
+      VERSION: ${{ needs['release-tag'].outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ needs.versioning.outputs.tag_name }}
+          ref: ${{ needs['release-tag'].outputs.tag }}
           fetch-depth: 0
+      # The lock is read before anything is built: a release whose lock is missing must fail
+      # before it publishes the runtime image, not after (docs/FINDINGS.md, 2026-12-17).
+      - name: The lock of the tasks
+        run: |
+          set -euo pipefail
+          lock=crates/tera-tasks/lock.json
+          if [ ! -f "$lock" ]; then
+            echo "the lock of the tasks is missing: $lock" >&2
+            echo "the release re-tags the digests of the lock (section 8.8), so the lock is measured and committed before the release" >&2
+            exit 1
+          fi
+          families="$(jq -r '.tasks[].family' "$lock" | sort -u)"
+          if [ -z "$families" ]; then
+            echo "the lock of the tasks holds no family: $lock" >&2
+            exit 1
+          fi
+          echo "$families"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
@@ -445,7 +515,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ghcr.io/maziazi-labs/tera-subnet:${{ needs.versioning.outputs.version }}
+            ghcr.io/maziazi-labs/tera-subnet:${{ env.VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: The images of the sandbox families

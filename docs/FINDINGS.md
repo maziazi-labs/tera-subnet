@@ -7,6 +7,13 @@ description: "Dated findings about the CI, the Bittensor SDK, the sandbox, the t
 
 Every finding about CI/CD, the Bittensor SDK, the sandbox, the toolchain, or codebase-vs-spec drift is written here on the day it is found, with the evidence and the date, so that it is not debugged twice. Newest first. Format: date, area, finding, evidence, consequence.
 
+## 2026-12-17 (the `v1.0.0-rc.1` release published no asset and no image)
+
+| Area | Finding | Evidence | Consequence |
+| --- | --- | --- | --- |
+| Release / CI | the `release assets` and `images` jobs never ran: every tag was published with no asset and no image, because both jobs gate on `needs.versioning.outputs.release_created`, the output of a called workflow, and that output does not arrive as `'true'` at the caller | run `49631812176`: `versioning / release` succeeded and created `v1.0.0-rc.1` (published `2026-12-15T19:50:20Z`, `targetCommitish: 370f6e2`), the runner logged `Set output 'release_created'`, `Set output 'tag_name'` and `Set output 'version'`, and `gh run view --json jobs` reports `release assets` and `images` as `skipped`; `gh release view` reports `assets: []` for `v0.1.0`, `v0.2.0`, `v0.3.0` and `v1.0.0-rc.1`; `release-please-action@v5` declares no `outputs:` block in its `action.yml`, so `cd-versioning.yml@v1.5.0` maps an output of an action that publishes none | `release-tag` resolves the release from the tag that points at `github.sha` (`git tag --points-at HEAD --list 'v[0-9]*'`, which fails when more than one tag points at the commit) and the two jobs gate on that value; the manifest is not the signal, because after a release it still names the last version and that release exists, so a manifest read republishes the last release on every push to `main`; the template is fixed in issue #2 |
+| Release / CI | `crates/tera-tasks/lock.json` does not exist, so the `images` job of a release has no digest to re-tag and the sandbox families are never published under the release version | `git ls-tree origin/main crates/tera-tasks/` holds `Cargo.toml`, `README.md`, `specs/`, `src/` and `tests/`; `crates/tera-cli/src/lock_task.rs:11` documents the file, and the measurement harness of issue #109 takes `--image FAMILY=REFERENCE@sha256:DIGEST` | the owner publishes the four sandbox images, runs the measurement harness of issue #109 and commits the lock before `v1.0.0-rc.2`; `images` reads the lock before it builds anything, and `sandbox-images` prints the four digests as `FAMILY=sha256:...` pairs in the summary of the run |
+
 ## 2026-12-16 (CM-24 reference pages, whitepaper source, and the `1.0.0` gate)
 
 | Area | Finding | Evidence | Consequence |
