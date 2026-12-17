@@ -89,7 +89,7 @@ MEASURE_ARGS=(--out "$MEASUREMENTS" --sample-sets "$SAMPLES")
 for pair in "${IMAGES[@]}"; do
   MEASURE_ARGS+=(--image "$pair")
 done
-for task in "${TASKS[@]}"; do
+for task in ${TASKS[@]+"${TASKS[@]}"}; do
   MEASURE_ARGS+=(--task "$task")
 done
 if [ "$ALLOW_ARCH" = "true" ]; then
