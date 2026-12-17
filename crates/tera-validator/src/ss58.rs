@@ -29,6 +29,16 @@ pub fn public_key_of(hotkey: &str) -> [u8; 32] {
     decode(hotkey).unwrap_or_else(|| blake2b256(hotkey.as_bytes()))
 }
 
+/// The 32 bytes that identify a hotkey, whatever the spelling of the hotkey is.
+///
+/// An SS58 address of any network carries the same 32 bytes of the public key, so the
+/// exclusion of the subnet owner holds for every spelling of its hotkey. A hotkey that
+/// is not an SS58 address has no public key; its text in lowercase is hashed instead.
+#[must_use]
+pub fn canonical_hotkey(hotkey: &str) -> [u8; 32] {
+    decode_any_prefix(hotkey).unwrap_or_else(|| blake2b256(hotkey.to_lowercase().as_bytes()))
+}
+
 /// The 32 bytes of the public key of an SS58 address.
 ///
 /// The address is read as the prefix byte of the network, the 32 bytes of the public key, and
@@ -37,10 +47,21 @@ pub fn public_key_of(hotkey: &str) -> [u8; 32] {
 #[must_use]
 pub fn decode(hotkey: &str) -> Option<[u8; 32]> {
     let bytes = base58_decode(hotkey)?;
-    if bytes.len() != 35 {
+    if bytes.len() != 35 || bytes[0] != SS58_PREFIX {
         return None;
     }
-    if bytes[0] != SS58_PREFIX {
+    if checksum(&bytes[..33]) != bytes[33..35] {
+        return None;
+    }
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&bytes[1..33]);
+    Some(key)
+}
+
+/// The 32 bytes of the public key of an SS58 address of any network.
+fn decode_any_prefix(hotkey: &str) -> Option<[u8; 32]> {
+    let bytes = base58_decode(hotkey)?;
+    if bytes.len() != 35 {
         return None;
     }
     if checksum(&bytes[..33]) != bytes[33..35] {
@@ -105,7 +126,7 @@ fn base58_decode(text: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{base58_decode, blake2b128, decode, public_key_of};
+    use super::{base58_decode, blake2b128, canonical_hotkey, decode, public_key_of};
 
     #[test]
     fn the_bytes_of_a_base58_text_are_read() {
@@ -153,9 +174,36 @@ mod tests {
         assert_ne!(hash, blake2b128(b"the hash of another block"));
     }
 
+    #[test]
+    fn the_canonical_form_of_a_hotkey_is_its_key_in_every_network() {
+        let key = [9_u8; 32];
+        let bittensor = address_of_with_prefix(super::SS58_PREFIX, key);
+        let polkadot = address_of_with_prefix(0, key);
+        assert_ne!(bittensor, polkadot, "the two spellings differ");
+        assert_eq!(canonical_hotkey(&bittensor), key);
+        assert_eq!(canonical_hotkey(&polkadot), key);
+    }
+
+    #[test]
+    fn the_canonical_form_of_a_text_ignores_its_case() {
+        assert_eq!(
+            canonical_hotkey("Hotkey-Of-The-Test"),
+            canonical_hotkey("hotkey-of-the-test")
+        );
+        assert_ne!(
+            canonical_hotkey("hotkey-of-the-test"),
+            canonical_hotkey("hotkey-of-the-other-test")
+        );
+    }
+
     /// The SS58 address of a public key.
     fn address_of(key: [u8; 32]) -> String {
-        let mut payload = vec![super::SS58_PREFIX];
+        address_of_with_prefix(super::SS58_PREFIX, key)
+    }
+
+    /// The SS58 address of a public key, in the spelling of a network.
+    fn address_of_with_prefix(prefix: u8, key: [u8; 32]) -> String {
+        let mut payload = vec![prefix];
         payload.extend_from_slice(&key);
         let checksum = super::checksum(&payload);
         payload.extend_from_slice(&checksum);

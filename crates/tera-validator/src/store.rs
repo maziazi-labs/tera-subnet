@@ -252,20 +252,31 @@ impl Store {
 
     /// Read the state of the exponential moving average.
     ///
-    /// A validator without the file starts every hotkey at zero.
+    /// A validator without the file starts every hotkey at zero. The atomic write makes a
+    /// torn file nearly impossible, but a corrupt file is repaired to an empty state and
+    /// reported, so that one bad write does not stop every round.
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError`] when the file cannot be read or is not a state.
+    /// Returns [`StoreError`] when the file cannot be read.
     pub fn load_ema(&self) -> Result<EmaState, StoreError> {
-        let text = match fs::read_to_string(self.ema_path()) {
-            Ok(text) => text,
+        let path = self.ema_path();
+        // The bytes are read raw, so that a file that is not UTF-8 text is repaired like
+        // any other corrupt state instead of failing the read as an I/O error.
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(EmaState::new());
             }
             Err(error) => return Err(StoreError::Io(error)),
         };
-        serde_json::from_str(&text).map_err(StoreError::Ema)
+        serde_json::from_slice(&bytes).or_else(|error| {
+            eprintln!(
+                "tera-validator: the state of the average {} is not valid ({error}); it is reset to an empty average",
+                path.display()
+            );
+            Ok(EmaState::new())
+        })
     }
 }
 
@@ -346,6 +357,34 @@ mod tests {
             .expect("the champion is written");
 
         assert_eq!(store.load_champion("task").unwrap(), Some(champion));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_corrupt_state_of_the_average_is_reset_to_an_empty_one() {
+        let (store, root) = store_of_a_new_directory("ema-corrupt");
+        std::fs::create_dir_all(&root).expect("the directory is made");
+        std::fs::write(store.ema_path(), b"{ this is not the state").expect("the file is written");
+
+        let state = store
+            .load_ema()
+            .expect("a corrupt average does not stop the round");
+
+        assert!(state.is_empty(), "the corrupt average is empty again");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_state_of_the_average_that_is_not_utf8_is_reset_to_an_empty_one() {
+        let (store, root) = store_of_a_new_directory("ema-not-utf8");
+        std::fs::create_dir_all(&root).expect("the directory is made");
+        std::fs::write(store.ema_path(), [0xff_u8, 0xfe, 0x00, 0x80]).expect("the file is written");
+
+        let state = store
+            .load_ema()
+            .expect("a non-UTF-8 average does not fail the read");
+
+        assert!(state.is_empty(), "the non-UTF-8 average is empty again");
         let _ = std::fs::remove_dir_all(&root);
     }
 

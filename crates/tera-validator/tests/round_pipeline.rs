@@ -33,6 +33,14 @@ const VALIDATOR: &str = "5ValidatorHotkey1111111111111111111111111";
 /// The hotkey of the owner of the subnet.
 const OWNER: &str = "5OwnerHotkey1111111111111111111111111111111";
 
+/// The hotkey of the owner of the subnet, as the metagraph spells it: an SS58 address
+/// of the Bittensor network (prefix 42).
+const OWNER_ADDRESS: &str = "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY";
+
+/// The same hotkey in the spelling of another network (prefix 0 of Polkadot): the
+/// address carries the same 32 bytes of the public key.
+const OWNER_ADDRESS_OF_ANOTHER_NETWORK: &str = "15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5";
+
 /// The task of the first round.
 const TASK: &str = "tpch_q09_profit_measure";
 
@@ -583,6 +591,64 @@ async fn a_round_leaves_the_owner_of_the_subnet_out() {
     assert_eq!(
         record.entries[0].result.miner.hotkey,
         "5MinerOne111111111111111111111111111111111"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_round_leaves_the_owner_out_in_another_spelling() {
+    let miner = start_miner("SELECT a FROM t").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![validator_neuron(), miner_neuron(11, OWNER_ADDRESS, miner)],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("owner-spelling");
+    // The owner is named with the address of the same key in the spelling of another
+    // network, so the exact comparison of the strings would keep it as a candidate.
+    let runner = runner_of(
+        &sidecar,
+        &root,
+        BTreeMap::new(),
+        Some(OWNER_ADDRESS_OF_ANOTHER_NETWORK.to_string()),
+    );
+
+    let record = runner.run(0).await.expect("the round happens");
+
+    assert!(
+        record.entries.is_empty(),
+        "the owner is no candidate in any spelling of its hotkey"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_round_repairs_a_corrupt_average_and_records_the_cold_start() {
+    let miner = start_miner("SELECT a FROM t").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("corrupt-ema");
+    std::fs::create_dir_all(&root).expect("the directory is made");
+    std::fs::write(root.join("ema.json"), b"{ this is not the state")
+        .expect("the corrupt average is written");
+    let runner = runner_of(&sidecar, &root, BTreeMap::new(), None);
+
+    let record = runner
+        .run(0)
+        .await
+        .expect("a corrupt average does not stop the round for good");
+
+    assert!(
+        record.ema_cold_start,
+        "the average that was repaired is a cold start"
     );
 
     let _ = std::fs::remove_dir_all(&root);

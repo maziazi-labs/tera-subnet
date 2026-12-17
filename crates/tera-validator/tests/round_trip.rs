@@ -11,14 +11,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use http::HeaderMap;
-use tera_core::wire::OptimizeRequest;
+use tera_core::wire::{Limits, OptimizeRequest, ResultOrder, SchemaVersion, Solution};
 use tera_miner::service::{MinerState, router};
 use tera_miner::strategy::{EchoStrategy, OptimizerStrategy};
 use tera_sidecar_client::{
     AuthError, ChainSnapshot, Hyperparameters, Neuron, Ping, SetWeightsOk, Sidecar, SidecarError,
     SyncRequest,
 };
-use tera_validator::miner_client::MinerClient;
+use tera_validator::miner_client::{MAX_RESPONSE_BYTES, MinerClient, MinerEndpoint};
 use tera_validator::skeleton::SkeletonRunner;
 use tera_validator::weights::WeightSetter;
 
@@ -260,6 +260,91 @@ async fn the_validator_signs_one_request_and_the_miner_answers() {
         serde_json::from_slice(body).expect("the body of the request is a request");
     assert_eq!(request.schema_version.as_str(), "1");
     assert_eq!(request.request_id, outcome.request_id);
+}
+
+/// The request of the test.
+fn request_of_the_test() -> OptimizeRequest {
+    OptimizeRequest {
+        schema_version: SchemaVersion::current(),
+        request_id: uuid::Uuid::new_v4(),
+        task_id: "tpch_q09_profit_measure".to_string(),
+        round_id: 0,
+        deadline_unix_ms: 0,
+        dataset_id: "test".to_string(),
+        ddl: vec!["CREATE TABLE t (a integer)".to_string()],
+        param_specs: Vec::new(),
+        public_params: vec![serde_json::Map::new()],
+        result_order: ResultOrder::Ordered,
+        baseline: Solution {
+            rewritten_sql: "SELECT a FROM t".to_string(),
+            new_indexes: Vec::new(),
+        },
+        baseline_plan: None,
+        champion: None,
+        champion_buffers: None,
+        limits: Limits {
+            max_new_indexes: 3,
+            max_sql_bytes: 100_000,
+            statement_timeout_ms: 5_000,
+        },
+    }
+}
+
+/// Start a miner that announces an answer of the given size and never sends it.
+fn start_announcing_miner(length: u64) -> SocketAddr {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the listener binds");
+    let address = listener.local_addr().expect("the listener has an address");
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut request = [0_u8; 4_096];
+            let _ = stream.read(&mut request);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {length}\r\n\r\n"
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.flush();
+            // The body never comes: a client that reads it waits for the timeout.
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    });
+    address
+}
+
+#[tokio::test]
+async fn an_answer_that_announces_more_than_256_kib_is_refused_before_its_body() {
+    let address = start_announcing_miner(MAX_RESPONSE_BYTES as u64 + 1);
+    let sidecar = Arc::new(TestSidecar::new(VALIDATOR, Vec::new()));
+    let client = MinerClient::new(
+        Arc::clone(&sidecar) as Arc<dyn Sidecar>,
+        true,
+        Duration::from_secs(5),
+    );
+    let endpoint = MinerEndpoint {
+        hotkey: MINER.to_string(),
+        address,
+    };
+
+    let started = std::time::Instant::now();
+    let failure = client
+        .optimize(&endpoint, &request_of_the_test())
+        .await
+        .expect_err("the announced answer is too large");
+
+    assert_eq!(
+        failure.reason,
+        tera_core::error::RejectReason::ResponseInvalid
+    );
+    assert!(
+        failure.detail.contains(&MAX_RESPONSE_BYTES.to_string()),
+        "the failure names the limit: {}",
+        failure.detail
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "the body is not read: {:?}",
+        started.elapsed()
+    );
 }
 
 #[tokio::test]
