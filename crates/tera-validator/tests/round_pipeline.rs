@@ -605,13 +605,197 @@ async fn a_round_writes_the_record_the_champion_and_the_average() {
     let record = runner.run(0).await.expect("the round happens");
 
     let store = Store::new(&root);
-    assert_eq!(store.load_round(0).expect("the record is read"), record);
+    assert_eq!(
+        store
+            .load_round(0)
+            .expect("the record is read")
+            .expect("the record exists"),
+        record
+    );
     let champion = store
         .load_champion(TASK)
         .expect("the champion is read")
         .expect("the champion is written");
     assert_eq!(champion.task_id, TASK);
     assert!(store.ema_path().exists(), "the average is written");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_round_that_runs_twice_returns_the_stored_record() {
+    let miner = start_miner("SELECT a FROM t WHERE a = 1").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("twice");
+    let runner = runner_of(&sidecar, &root, BTreeMap::new(), None);
+
+    let first = runner.run(0).await.expect("the round happens");
+    let second = runner
+        .run(0)
+        .await
+        .expect("the repeated round returns the stored record");
+
+    assert_eq!(second, first, "the second run returns the stored record");
+    assert_eq!(
+        sidecar
+            .weights
+            .lock()
+            .expect("the lock is not poisoned")
+            .len(),
+        1,
+        "the repeated round submits no weights again"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_repeated_round_finishes_the_champion_of_its_record() {
+    // The run wrote the record and stopped before the champion: the repeated round
+    // returns the record and finishes the champion save without counting the hold again.
+    let miner = start_miner("SELECT a FROM t WHERE a = 1").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("champion-after-record");
+    let runner = runner_of(&sidecar, &root, BTreeMap::new(), None);
+
+    let first = runner.run(0).await.expect("the round happens");
+    let store = Store::new(&root);
+    let champion = first
+        .champion_after
+        .clone()
+        .expect("the round holds a champion");
+    std::fs::remove_file(store.champion_path(TASK).expect("the path is valid"))
+        .expect("the champion file is removed");
+
+    let second = runner
+        .run(0)
+        .await
+        .expect("the repeated round returns the stored record");
+
+    assert_eq!(
+        second, first,
+        "the repeated round returns the stored record"
+    );
+    assert_eq!(
+        store.load_champion(TASK).expect("the champion is read"),
+        Some(champion),
+        "the repeated round saves the champion of its record"
+    );
+    assert_eq!(
+        sidecar
+            .weights
+            .lock()
+            .expect("the lock is not poisoned")
+            .len(),
+        1,
+        "the repeated round submits no weights again"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_repeated_old_round_does_not_overwrite_a_newer_champion() {
+    let miner = start_miner("SELECT a FROM t WHERE a = 1").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("old-round");
+    let runner = runner_of(&sidecar, &root, BTreeMap::new(), None);
+
+    let first = runner.run(0).await.expect("the round happens");
+    let mut newer = first
+        .champion_after
+        .clone()
+        .expect("the round holds a champion");
+    newer.rounds_unchanged = 5;
+    let store = Store::new(&root);
+    store
+        .save_champion(&newer)
+        .expect("the champion of a later round is written");
+
+    let second = runner
+        .run(0)
+        .await
+        .expect("the repeated round returns the stored record");
+
+    assert_eq!(
+        second, first,
+        "the repeated round returns the stored record"
+    );
+    assert_eq!(
+        store.load_champion(TASK).expect("the champion is read"),
+        Some(newer),
+        "the repeated round leaves the newer champion alone"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_repeated_round_does_not_move_the_average_twice() {
+    // The validated round wrote the average and stopped before the record: the
+    // repeated round finds `last_update_round` on this round and skips the update.
+    let miner = start_miner("SELECT a FROM t WHERE a = 1").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("ema-once");
+    let store = Store::new(&root);
+    let mut state = EmaState::new();
+    state
+        .tiers
+        .entry("analytical".to_string())
+        .or_default()
+        .insert(
+            "5MinerOne111111111111111111111111111111111".to_string(),
+            0.5,
+        );
+    state.last_update_round.insert("analytical".to_string(), 0);
+    store.save_ema(&state).expect("the average is written");
+
+    let mut rows = BTreeMap::new();
+    rows.insert(
+        "5MinerOne111111111111111111111111111111111".to_string(),
+        6_000,
+    );
+    let runner = runner_of(&sidecar, &root, rows, None);
+
+    let record = runner.run(0).await.expect("the round happens");
+
+    let after = store.load_ema().expect("the average is read");
+    assert_eq!(after, state, "the average does not take the round twice");
+    assert_eq!(
+        record
+            .tier_weights
+            .get("5MinerOne111111111111111111111111111111111"),
+        Some(&0.5),
+        "the record holds the average of the round it repeats"
+    );
 
     let _ = std::fs::remove_dir_all(&root);
 }
