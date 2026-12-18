@@ -741,10 +741,12 @@ impl RoundRunner {
         context: &RoundContext<'_>,
         candidates: &[&Answer],
     ) -> Vec<Option<EvalResult>> {
-        let task = context.task.clone();
-        let sets = context.sets.clone();
-        let anchor = context.anchor.clone();
-        let rows = context.rows.clone();
+        // The context is shared with every spawned evaluation, so that a candidate clones
+        // the pointers and not the rows of the anchor.
+        let task = Arc::new(context.task.clone());
+        let sets = Arc::new(context.sets.clone());
+        let anchor = Arc::new(context.anchor.clone());
+        let rows = Arc::new(context.rows.clone());
         let eval_deadline = context.eval_deadline;
         let mut outcomes: Vec<Option<EvalResult>> = candidates.iter().map(|_| None).collect();
         let mut tasks = tokio::task::JoinSet::new();
@@ -764,11 +766,11 @@ impl RoundRunner {
                 let index = next;
                 next += 1;
                 let evaluator = Arc::clone(&self.evaluator);
-                let task = task.clone();
+                let task = Arc::clone(&task);
                 let miner = answer.miner.identity.clone();
-                let sets = sets.clone();
-                let anchor = anchor.clone();
-                let rows = rows.clone();
+                let sets = Arc::clone(&sets);
+                let anchor = Arc::clone(&anchor);
+                let rows = Arc::clone(&rows);
                 tasks.spawn(async move {
                     let result = evaluator
                         .evaluate_candidate(&task, &solution, &miner, &sets, &anchor, &rows)
