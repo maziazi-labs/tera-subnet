@@ -6,19 +6,29 @@
   "include-component-in-tag": false,
   "include-v-in-tag": true,
   "changelog-path": "CHANGELOG.md",
+  "group-pull-request-title-pattern": "chore${scope}: release ${version}",
+  "plugins": [
+    {
+      "type": "cargo-workspace",
+      "merge": false,
+      "updateAllPackages": true
+    },
+    {
+      "type": "linked-versions",
+      "groupName": "tera-subnet",
+      "components": [
+        "v"
+      ],
+      "merge": false
+    }
+  ],
   "packages": {
     ".": {
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false,
       "extra-files": [
-        {
-          "type": "toml",
-          "path": "Cargo.toml",
-          "jsonpath": "$.workspace.package.version"
-        },
-        {
-          "type": "toml",
-          "path": "Cargo.lock",
-          "jsonpath": "$.package[?(!@.source)].version"
-        },
         {
           "type": "toml",
           "path": "sidecar/pyproject.toml",
@@ -30,6 +40,83 @@
           "jsonpath": "$.version"
         }
       ]
+    },
+    "crates/tera-cli": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-core": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-miner": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-sandbox": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-scoring": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-sidecar-client": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-spec-tests": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-sql": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-tasks": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "crates/tera-validator": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
+    },
+    "xtask": {
+      "release-type": "rust",
+      "component": "v",
+      "include-component-in-tag": true,
+      "tag-separator": "",
+      "include-v-in-tag": false
     }
   }
 }
