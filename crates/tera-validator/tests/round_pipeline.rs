@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -351,6 +352,38 @@ fn runner_with_chain(
     rows: BTreeMap<String, u64>,
     owner: Option<String>,
 ) -> RoundRunner {
+    runner_with_chain_and_evaluator(
+        sidecar,
+        chain,
+        root,
+        Arc::new(FakeEvaluator { rows }),
+        owner,
+    )
+}
+
+/// The runner of the test, with an evaluator of its own.
+fn runner_with_evaluator(
+    sidecar: &Arc<TestSidecar>,
+    root: &Path,
+    evaluator: Arc<dyn RoundEvaluator>,
+) -> RoundRunner {
+    runner_with_chain_and_evaluator(
+        sidecar,
+        Arc::clone(sidecar) as Arc<dyn ChainReader>,
+        root,
+        evaluator,
+        None,
+    )
+}
+
+/// The runner of the test, with a chain and an evaluator of its own.
+fn runner_with_chain_and_evaluator(
+    sidecar: &Arc<TestSidecar>,
+    chain: Arc<dyn ChainReader>,
+    root: &Path,
+    evaluator: Arc<dyn RoundEvaluator>,
+    owner: Option<String>,
+) -> RoundRunner {
     let client = Arc::new(MinerClient::new(
         Arc::clone(sidecar) as Arc<dyn Sidecar>,
         true,
@@ -363,13 +396,80 @@ fn runner_with_chain(
     RoundRunner::new(
         chain,
         client,
-        Arc::new(FakeEvaluator { rows }),
+        evaluator,
         setter,
         Store::new(root),
         Arc::new(TestTasks),
         NETUID,
     )
     .with_owner_hotkey(owner)
+}
+
+/// An evaluator that counts how many candidates are measured at once and holds each one
+/// for a while, so a test can see the concurrency and the window of the round.
+struct CountingEvaluator {
+    inner: FakeEvaluator,
+    in_flight: AtomicUsize,
+    max_in_flight: AtomicUsize,
+    delay: Duration,
+}
+
+impl CountingEvaluator {
+    fn new(delay: Duration) -> Self {
+        Self {
+            inner: FakeEvaluator {
+                rows: BTreeMap::new(),
+            },
+            in_flight: AtomicUsize::new(0),
+            max_in_flight: AtomicUsize::new(0),
+            delay,
+        }
+    }
+}
+
+#[async_trait]
+impl RoundEvaluator for CountingEvaluator {
+    async fn measure_anchor(
+        &self,
+        task: &TaskSpec,
+        sets: &ParamSets,
+    ) -> Result<(Measurement, AnchorRows), SandboxFailure> {
+        self.inner.measure_anchor(task, sets).await
+    }
+
+    async fn evaluate_candidate(
+        &self,
+        task: &TaskSpec,
+        solution: &Solution,
+        miner: &MinerIdentity,
+        sets: &ParamSets,
+        anchor: &Measurement,
+        rows: &AnchorRows,
+    ) -> EvalResult {
+        let current = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_in_flight.fetch_max(current, Ordering::SeqCst);
+        if !self.delay.is_zero() {
+            tokio::time::sleep(self.delay).await;
+        }
+        let result = self
+            .inner
+            .evaluate_candidate(task, solution, miner, sets, anchor, rows)
+            .await;
+        self.in_flight.fetch_sub(1, Ordering::SeqCst);
+        result
+    }
+
+    async fn verify_champion(
+        &self,
+        task: &TaskSpec,
+        solution: &Solution,
+        verify_sets: &[tera_tasks::ParamSet],
+        rows: &AnchorRows,
+    ) -> Result<bool, SandboxFailure> {
+        self.inner
+            .verify_champion(task, solution, verify_sets, rows)
+            .await
+    }
 }
 
 /// A chain whose finality lags behind and arrives after a number of reads.
@@ -1046,6 +1146,77 @@ async fn an_answer_of_another_request_is_refused() {
     assert_eq!(
         record.entries[0].result.miner.hotkey, "5MinerOne111111111111111111111111111111111",
         "the miner that answered this request is the one that is scored"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_round_measures_at_most_max_concurrent_sandboxes() {
+    let miner = start_miner("SELECT a FROM t WHERE a = 1").await;
+    let mut neurons = vec![validator_neuron()];
+    for uid in 11..17 {
+        neurons.push(miner_neuron(
+            uid,
+            &format!("5Miner{uid:02}111111111111111111111111111111111"),
+            miner,
+        ));
+    }
+    let sidecar = Arc::new(TestSidecar::new(neurons, 10, 60));
+    let root = store_of_a_new_directory("concurrency");
+    let evaluator = Arc::new(CountingEvaluator::new(Duration::from_millis(50)));
+    let runner = runner_with_evaluator(
+        &sidecar,
+        &root,
+        Arc::clone(&evaluator) as Arc<dyn RoundEvaluator>,
+    );
+
+    let record = runner.run(0).await.expect("the round happens");
+
+    assert_eq!(record.entries.len(), 6, "every candidate is measured");
+    assert_eq!(
+        evaluator.max_in_flight.load(Ordering::SeqCst),
+        2,
+        "the candidates are measured at most MAX_CONCURRENT_SANDBOXES at once"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_round_skips_the_candidates_after_the_evaluation_window_is_over() {
+    let miner = start_miner("SELECT a FROM t WHERE a = 1").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("window");
+    let evaluator = Arc::new(CountingEvaluator::new(Duration::ZERO));
+    let runner = runner_with_evaluator(
+        &sidecar,
+        &root,
+        Arc::clone(&evaluator) as Arc<dyn RoundEvaluator>,
+    )
+    .with_eval_window(Duration::ZERO);
+
+    let record = runner.run(0).await.expect("the round happens");
+
+    assert_eq!(
+        evaluator.max_in_flight.load(Ordering::SeqCst),
+        0,
+        "no candidate is measured once the window is over"
+    );
+    assert!(
+        record.entries.is_empty(),
+        "a candidate the window did not reach is skipped"
+    );
+    assert!(
+        record.tier_weights.is_empty(),
+        "a skipped candidate leaves the tier average alone"
     );
 
     let _ = std::fs::remove_dir_all(&root);
