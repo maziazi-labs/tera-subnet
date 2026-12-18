@@ -593,7 +593,6 @@ async fn a_round_without_an_eligible_miner_leaves_the_average_alone() {
             "5MinerOne111111111111111111111111111111111".to_string(),
             0.9,
         );
-    state.last_update_round.insert("analytical".to_string(), 0);
     store.save_ema(&state).expect("the average is written");
 
     let mut rows = BTreeMap::new();
@@ -601,7 +600,13 @@ async fn a_round_without_an_eligible_miner_leaves_the_average_alone() {
         "5MinerOne111111111111111111111111111111111".to_string(),
         20_000,
     );
-    let runner = runner_of(&sidecar, &root, rows, None);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&events);
+    let runner = runner_of(&sidecar, &root, rows, None).with_event_sink(move |event| {
+        sink.lock()
+            .expect("the lock is not poisoned")
+            .push(event.to_string());
+    });
 
     let record = runner.run(0).await.expect("the round happens");
 
@@ -612,6 +617,14 @@ async fn a_round_without_an_eligible_miner_leaves_the_average_alone() {
             .all(|entry| entry.i <= tera_scoring::constants::THETA),
         "no miner of the round is eligible"
     );
+    assert!(
+        events
+            .lock()
+            .expect("the lock is not poisoned")
+            .iter()
+            .any(|event| event.starts_with("NO_ELIGIBLE")),
+        "the round logs NO_ELIGIBLE"
+    );
     let after = store.load_ema().expect("the average is read");
     assert_eq!(
         after
@@ -620,9 +633,8 @@ async fn a_round_without_an_eligible_miner_leaves_the_average_alone() {
         Some(&0.9),
         "a round without an eligible miner skips the tier update"
     );
-    assert_eq!(
-        after.last_update_round.get("analytical"),
-        Some(&0),
+    assert!(
+        !after.last_update_round.contains_key("analytical"),
         "a skipped round is no update of the tier"
     );
 
@@ -749,6 +761,34 @@ async fn a_round_repairs_a_corrupt_average_and_records_the_cold_start() {
     assert!(
         record.ema_cold_start,
         "the average that was repaired is a cold start"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn a_round_records_the_digests_of_the_lock_and_the_image() {
+    let miner = start_miner("SELECT a FROM t").await;
+    let sidecar = Arc::new(TestSidecar::new(
+        vec![
+            validator_neuron(),
+            miner_neuron(11, "5MinerOne111111111111111111111111111111111", miner),
+        ],
+        10,
+        60,
+    ));
+    let root = store_of_a_new_directory("digests");
+    let runner = runner_of(&sidecar, &root, BTreeMap::new(), None).with_digests(
+        "digest-of-the-lock-of-the-test",
+        "sha256:digest-of-the-image-of-the-test",
+    );
+
+    let record = runner.run(0).await.expect("the round happens");
+
+    assert_eq!(record.task_lock_digest, "digest-of-the-lock-of-the-test");
+    assert_eq!(
+        record.sandbox_image_digest,
+        "sha256:digest-of-the-image-of-the-test"
     );
 
     let _ = std::fs::remove_dir_all(&root);
