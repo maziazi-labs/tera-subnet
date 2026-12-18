@@ -18,19 +18,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 use tera_core::config::{
-    deadline_block, round_id as round_of_block, round_start_block, task_for_round,
+    EVAL_END_MARGIN_BLOCKS, deadline_block, round_id as round_of_block, round_start_block,
+    task_for_round,
 };
 use tera_core::types::{
     Champion, EvalResult, Measurement, MinerIdentity, RoundRecord, ScoredEntry, TaskSpec, Tier,
 };
 use tera_core::wire::{Limits, OptimizeRequest, SchemaVersion, Solution};
 use tera_sandbox::SandboxFailure;
-use tera_scoring::constants::{ETA, MAX_EVAL_PER_ROUND, MAX_NEW_INDEXES, PLATEAU_TASK_ROUNDS};
+use tera_scoring::constants::{
+    ETA, MAX_CONCURRENT_SANDBOXES, MAX_EVAL_PER_ROUND, MAX_NEW_INDEXES, PLATEAU_TASK_ROUNDS,
+};
 use tera_scoring::dedup::{ChampionRef, ScoredEntry as ScoringEntry};
 use tera_scoring::{
     combine_tiers, dedup, ema_update, lottery_key, next_champion, raw_score, tier_weights,
@@ -78,6 +81,19 @@ pub const BLOCK_SECONDS: u64 = 12;
 #[must_use]
 pub fn collect_budget(block: u64, deadline: u64) -> Duration {
     let blocks = deadline.saturating_sub(block);
+    Duration::from_secs(blocks.saturating_mul(BLOCK_SECONDS))
+}
+
+/// The time left until the evaluation of a round must end (section 3.2).
+///
+/// The evaluation must end [`EVAL_END_MARGIN_BLOCKS`] before the next round starts, so the
+/// end block of a round is the start of the next round less the margin. The time left is
+/// never negative: a round that reaches the end block has no evaluation window left and
+/// skips its remaining candidates.
+#[must_use]
+pub fn eval_budget(block: u64, round_id: u64) -> Duration {
+    let end = round_start_block(round_id.saturating_add(1)).saturating_sub(EVAL_END_MARGIN_BLOCKS);
+    let blocks = end.saturating_sub(block);
     Duration::from_secs(blocks.saturating_mul(BLOCK_SECONDS))
 }
 
@@ -330,6 +346,8 @@ struct RoundSetup {
     pub public_sets: Vec<ParamSet>,
     /// The time left until the deadline block of the round.
     pub time_left: Duration,
+    /// The instant the evaluation of the round must end (section 3.2).
+    pub eval_deadline: Instant,
 }
 
 /// The scores of the candidates of a round.
@@ -354,6 +372,8 @@ struct RoundContext<'a> {
     result_seed32: &'a [u8; 32],
     /// The champion of the task, if the task holds one.
     champion_before: Option<&'a Champion>,
+    /// The instant the evaluation of the round must end (section 3.2).
+    eval_deadline: Instant,
 }
 
 /// The average of the tier of the task, after the update of a round.
@@ -377,6 +397,7 @@ pub struct RoundRunner {
     netuid: u16,
     owner_hotkey: Option<String>,
     finality_wait: Duration,
+    eval_window: Option<Duration>,
 }
 
 impl RoundRunner {
@@ -401,6 +422,7 @@ impl RoundRunner {
             netuid,
             owner_hotkey: None,
             finality_wait: FINALITY_WAIT,
+            eval_window: None,
         }
     }
 
@@ -421,6 +443,16 @@ impl RoundRunner {
     #[must_use]
     pub fn with_finality_wait(mut self, finality_wait: Duration) -> Self {
         self.finality_wait = finality_wait;
+        self
+    }
+
+    /// The runner that measures the evaluation window from another duration.
+    ///
+    /// The window is the seam of a test that overruns the evaluation of a round without
+    /// waiting for the blocks of the chain to pass.
+    #[must_use]
+    pub fn with_eval_window(mut self, eval_window: Duration) -> Self {
+        self.eval_window = Some(eval_window);
         self
     }
 
@@ -492,6 +524,7 @@ impl RoundRunner {
             rows: &rows,
             result_seed32: &result_seed32,
             champion_before: champion_before.as_ref(),
+            eval_deadline: setup.eval_deadline,
         };
         let mut scoring = self.score(&context, &answers).await?;
         self.verify(&task, &mut scoring.entries, &sets, &rows)
@@ -577,6 +610,9 @@ impl RoundRunner {
         let public_sets: Vec<ParamSet> = (0..PUBLIC_SETS)
             .map(|index| sample_sets(&task, SeedTag::Public, &public_seed32, index))
             .collect();
+        let eval_window = self
+            .eval_window
+            .unwrap_or_else(|| eval_budget(snapshot.block, round_id));
 
         Ok(RoundSetup {
             task,
@@ -586,6 +622,7 @@ impl RoundRunner {
             public_seed32,
             public_sets,
             time_left: collect_budget(snapshot.block, deadline),
+            eval_deadline: Instant::now() + eval_window,
             snapshot,
         })
     }
@@ -603,6 +640,7 @@ impl RoundRunner {
             rows,
             result_seed32,
             champion_before,
+            ..
         } = context;
         let l0 = node_count_of(task)?;
 
@@ -642,17 +680,16 @@ impl RoundRunner {
         });
         candidates.truncate(MAX_EVAL_PER_ROUND);
 
+        let outcomes = self.evaluate_candidates(context, &candidates).await;
         let mut results: Vec<EvalResult> = Vec::with_capacity(candidates.len());
         let mut keys: Vec<[u8; 32]> = Vec::with_capacity(candidates.len());
-        for answer in &candidates {
-            let Some(solution) = answer.solution.as_ref() else {
+        for (answer, outcome) in candidates.iter().zip(outcomes) {
+            let Some(result) = outcome else {
+                // The window ended before the candidate was admitted: the candidate is
+                // skipped and its tier average stays unchanged (section 3.2).
                 continue;
             };
-            results.push(
-                self.evaluator
-                    .evaluate_candidate(task, solution, &answer.miner.identity, sets, anchor, rows)
-                    .await,
-            );
+            results.push(result);
             keys.push(public_key_of(&answer.miner.identity.hotkey));
         }
 
@@ -693,6 +730,62 @@ impl RoundRunner {
             entries,
             r_current_now,
         })
+    }
+
+    /// Measure the candidates of the round, at most `MAX_CONCURRENT_SANDBOXES` at once.
+    ///
+    /// A candidate is admitted only while the evaluation window is open and a sandbox is
+    /// free; the candidates that were not admitted keep the slot at `None` and are skipped.
+    async fn evaluate_candidates(
+        &self,
+        context: &RoundContext<'_>,
+        candidates: &[&Answer],
+    ) -> Vec<Option<EvalResult>> {
+        // The context is shared with every spawned evaluation, so that a candidate clones
+        // the pointers and not the rows of the anchor.
+        let task = Arc::new(context.task.clone());
+        let sets = Arc::new(context.sets.clone());
+        let anchor = Arc::new(context.anchor.clone());
+        let rows = Arc::new(context.rows.clone());
+        let eval_deadline = context.eval_deadline;
+        let mut outcomes: Vec<Option<EvalResult>> = candidates.iter().map(|_| None).collect();
+        let mut tasks = tokio::task::JoinSet::new();
+        let mut next = 0;
+        loop {
+            while tasks.len() < MAX_CONCURRENT_SANDBOXES
+                && next < candidates.len()
+                && Instant::now() < eval_deadline
+            {
+                let Some(answer) = candidates.get(next) else {
+                    break;
+                };
+                let Some(solution) = answer.solution.clone() else {
+                    next += 1;
+                    continue;
+                };
+                let index = next;
+                next += 1;
+                let evaluator = Arc::clone(&self.evaluator);
+                let task = Arc::clone(&task);
+                let miner = answer.miner.identity.clone();
+                let sets = Arc::clone(&sets);
+                let anchor = Arc::clone(&anchor);
+                let rows = Arc::clone(&rows);
+                tasks.spawn(async move {
+                    let result = evaluator
+                        .evaluate_candidate(&task, &solution, &miner, &sets, &anchor, &rows)
+                        .await;
+                    (index, result)
+                });
+            }
+            let Some(joined) = tasks.join_next().await else {
+                break;
+            };
+            if let Ok((index, result)) = joined {
+                outcomes[index] = Some(result);
+            }
+        }
+        outcomes
     }
 
     /// Verify the first candidate that holds on the verify sets (section 6.10).
@@ -1099,8 +1192,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{
-        ChainReader, SeedNotAvailable, collect_budget, derive_result_seed, hex_of, is_gate_ok,
-        tier_name_of,
+        ChainReader, SeedNotAvailable, collect_budget, derive_result_seed, eval_budget, hex_of,
+        is_gate_ok, tier_name_of,
     };
     use tera_core::types::Tier;
     use tera_scoring::constants::{MAX_EVAL_PER_ROUND, PLATEAU_TASK_ROUNDS};
@@ -1187,6 +1280,17 @@ mod tests {
         assert_eq!(collect_budget(10, 50).as_secs(), 480);
         assert_eq!(collect_budget(50, 50).as_secs(), 0);
         assert_eq!(collect_budget(60, 50).as_secs(), 0);
+    }
+
+    #[test]
+    fn the_evaluation_ends_before_the_next_round_starts() {
+        // The round 0 opens at the block 0 and the round 1 opens at the block 120; the
+        // evaluation must end ten blocks earlier, at the block 110.
+        assert_eq!(eval_budget(0, 0).as_secs(), 110 * 12);
+        assert_eq!(eval_budget(50, 0).as_secs(), 60 * 12);
+        assert_eq!(eval_budget(10, 0).as_secs(), 100 * 12);
+        assert_eq!(eval_budget(110, 0).as_secs(), 0);
+        assert_eq!(eval_budget(115, 0).as_secs(), 0);
     }
 
     #[test]
