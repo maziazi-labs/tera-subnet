@@ -253,9 +253,11 @@ pub struct RoundRecord {
     pub public_seed_hex: String,
     /// The result seed of the round, in hex.
     pub result_seed_hex: String,
-    /// The digest of the task lock the round used.
+    /// The digest of the task lock the round used: BLAKE2b-256 of the lock file, in 64
+    /// lowercase hex characters.
     pub task_lock_digest: String,
-    /// The digest of the sandbox image the round used.
+    /// The digest of the sandbox image the round used: `sha256:` and 64 hex characters when
+    /// the image reference is pinned by digest, the empty string otherwise.
     pub sandbox_image_digest: String,
     /// The architecture of the sandbox.
     pub arch: String,
