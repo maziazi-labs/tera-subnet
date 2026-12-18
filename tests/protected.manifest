@@ -13,7 +13,7 @@
     "clippy.toml":
       "45b78cdac444546d03411bf607b776b2627ec5d043a255765d13cbd670a0606c",
     "crates/tera-spec-tests/Cargo.toml":
-      "927b5bbc734920d5959da8924f503d6d7c5f075a975317a698daf89b9999f61f",
+      "e16545f2bc37610fb65508d2d99e9a4fa622a32fd8fca7051f8a804b1877155d",
     "crates/tera-spec-tests/README.md":
       "ad3431ca73ac9be40f591b2b752d997e91dcdd8e2586e5d343c1c11119dd1763",
     "crates/tera-spec-tests/src/corpus.rs":
@@ -45,7 +45,7 @@
     "release-gates.toml":
       "fcd8ef1ae6667e21b4acd940d72942c6d68fbb60a405077c69ff1c605d58c36f",
     "release-please-config.json":
-      "aab3393ead356ef40f8c2e37182bb9ab8482ee867c434e22a91587416ac10c48",
+      "4dc7f527d5f9d0f6d0b4edf108d0d96e6710e898b2cef27e199ea219af0a6b53",
     "rust-toolchain.toml":
       "72f7dd8c9fdf9c1fcd8eb8bf9326d4bc66833e4ebf4bc2932636e2b85efcb7af",
     "rustfmt.toml":
