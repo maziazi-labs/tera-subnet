@@ -98,6 +98,9 @@ async fn main() -> ExitCode {
         }
     };
     let sandbox_image_digest = image_digest_of(&image);
+    if sandbox_image_digest.is_empty() {
+        report_unpinned_image(&image);
+    }
     let sandbox: Arc<dyn Sandbox> = Arc::new(DockerSandbox::new(image, READER_TIMEOUT_MS));
     let evaluator = Arc::new(Evaluator::new(sandbox));
 
@@ -181,7 +184,14 @@ fn request_budget(block: u64, round_id: u64, miner_timeout_ms: u64) -> Duration 
     window.max(Duration::from_millis(miner_timeout_ms))
 }
 
-/// The digest of the lock file of the tasks, in hex.
+/// Tell that the round cannot record a digest for the image it runs.
+fn report_unpinned_image(image: &str) {
+    eprintln!(
+        "tera-validator: the image {image} is not pinned by a digest; the record leaves sandbox_image_digest empty"
+    );
+}
+
+/// The digest of the lock file of the tasks: BLAKE2b-256 in 64 lowercase hex characters.
 ///
 /// The lock file is embedded into the binary, so the digest names the lock the round
 /// ran with (section 6.1).
@@ -198,9 +208,11 @@ fn task_lock_digest() -> String {
     hex
 }
 
-/// The digest that pins an image reference, when it carries one (section 8.8).
+/// The digest that pins an image reference: `sha256:` and 64 hex characters, or empty.
 ///
 /// A local image reference carries no digest, and the round records no digest for it.
+/// Resolving the default image from the task lock (section 8.8) is a later change; until
+/// then an operator that wants a digest pins `PGFIN_SANDBOX_IMAGE` by digest.
 fn image_digest_of(image: &str) -> String {
     match image.rsplit_once('@') {
         Some((_, digest)) if tera_sandbox::image::is_digest(digest) => digest.to_string(),
@@ -219,4 +231,34 @@ fn sandbox_image(config: &ValidatorConfig, task_id: &str) -> Result<String, Stri
     let family = tera_sandbox::family_of_task(task_id)
         .ok_or_else(|| format!("the task {task_id} has no family of images"))?;
     Ok(tera_sandbox::image::local_image_ref(family))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{image_digest_of, task_lock_digest};
+
+    #[test]
+    fn the_digest_of_the_lock_is_blake2b256_in_hex() {
+        // The same value comes from `hashlib.blake2b(lock.json, digest_size=32).hexdigest()`.
+        assert_eq!(
+            task_lock_digest(),
+            "4882c36e705ae822da20f69d32b8a59ea5c887e7e81f1c9d12f9c4edb1fe0b5d"
+        );
+    }
+
+    #[test]
+    fn an_image_digest_is_only_taken_from_a_pinned_reference() {
+        let digest = format!("sha256:{}", "a".repeat(64));
+        assert_eq!(
+            image_digest_of(&format!("ghcr.io/owner/image@{digest}")),
+            digest
+        );
+        assert_eq!(
+            image_digest_of(&format!("ghcr.io/owner/image:tag@{digest}")),
+            digest
+        );
+        assert_eq!(image_digest_of("tera-sandbox-tpch:local"), "");
+        assert_eq!(image_digest_of("ghcr.io/owner/image:tag"), "");
+        assert_eq!(image_digest_of("ghcr.io/owner/image@sha256:zz"), "");
+    }
 }
