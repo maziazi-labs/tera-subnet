@@ -380,11 +380,16 @@ struct RoundContext<'a> {
 struct TierUpdate {
     /// The state of the average of every tier.
     state: EmaState,
-    /// The weights of the tier of the round.
+    /// The weights of the tier of the round: the average after the update of the round
+    /// (section 7.6, step 4), left unchanged when the round skips the update. The record
+    /// of the round carries this map as its `tier_weights`.
     weights: BTreeMap<String, f64>,
     /// Whether the store held no average before the round.
     cold_start: bool,
 }
+
+/// Where the round reports the events of the specification (section 7.6 names `NO_ELIGIBLE`).
+type EventSink = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// The runner of a round (section 6.10).
 pub struct RoundRunner {
@@ -398,6 +403,9 @@ pub struct RoundRunner {
     owner_hotkey: Option<String>,
     finality_wait: Duration,
     eval_window: Option<Duration>,
+    task_lock_digest: String,
+    sandbox_image_digest: String,
+    events: EventSink,
 }
 
 impl RoundRunner {
@@ -423,6 +431,9 @@ impl RoundRunner {
             owner_hotkey: None,
             finality_wait: FINALITY_WAIT,
             eval_window: None,
+            task_lock_digest: String::new(),
+            sandbox_image_digest: String::new(),
+            events: Arc::new(|event| eprintln!("tera-validator: {event}")),
         }
     }
 
@@ -433,6 +444,26 @@ impl RoundRunner {
     #[must_use]
     pub fn with_owner_hotkey(mut self, owner_hotkey: Option<String>) -> Self {
         self.owner_hotkey = owner_hotkey;
+        self
+    }
+
+    /// The runner that records the digests of the lock of the tasks and of the image of
+    /// the round (section 6.1).
+    #[must_use]
+    pub fn with_digests(
+        mut self,
+        task_lock_digest: impl Into<String>,
+        sandbox_image_digest: impl Into<String>,
+    ) -> Self {
+        self.task_lock_digest = task_lock_digest.into();
+        self.sandbox_image_digest = sandbox_image_digest.into();
+        self
+    }
+
+    /// The runner that reports the events of the round to a sink instead of stderr.
+    #[must_use]
+    pub fn with_event_sink(mut self, sink: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        self.events = Arc::new(sink);
         self
     }
 
@@ -567,8 +598,8 @@ impl RoundRunner {
             task_id: task.task_id.clone(),
             public_seed_hex: hex_of(&setup.public_seed),
             result_seed_hex: hex_of(&result_seed),
-            task_lock_digest: String::new(),
-            sandbox_image_digest: String::new(),
+            task_lock_digest: self.task_lock_digest.clone(),
+            sandbox_image_digest: self.sandbox_image_digest.clone(),
             arch: std::env::consts::ARCH.to_string(),
             anchor,
             champion_before,
@@ -877,6 +908,9 @@ impl RoundRunner {
         // The step 5 of the section 7.6: a round in which no miner is eligible skips the
         // update, so that a round without an improvement never erodes the tier.
         if new_weights.is_empty() {
+            (self.events)(&format!(
+                "NO_ELIGIBLE: the round {round_id} finds no eligible miner in the tier {tier}; the tier keeps its average"
+            ));
             return Ok(TierUpdate {
                 state,
                 weights: previous,
