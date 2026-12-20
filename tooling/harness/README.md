@@ -1,7 +1,4 @@
----
-title: Agent worktree environment
-description: "Prepare isolated development resource names in the ARM64 Linux coding guest."
----
+# Agent worktree environment
 
 The ARM64 Linux adapter prepares development resource identities using the reviewed allocator in `maziazi-labs/runner-infra`. Python source remains outside this repository, in the guest runtime. This adapter does not register an Orca SSH recipe or start an agent.
 
@@ -14,6 +11,8 @@ $HOME/.local/share/agent-harness/b5f716904e215122d358fe653e1c8c3c336e5511/worktr
 ```
 
 Its SHA-256 must be `81e0192f59e036e04ad143f0a73ef994786943936884f8a89be5c2fd766fe0f1`. The adapter checks this value before invoking Python in isolated mode. It refuses a missing, symlink, or changed helper. `ORCA_HARNESS_ROOT` can select another installation directory, but the checksum stays pinned. The runtime requires Linux ARM64, Python 3, Git, and sha256sum.
+
+The helper directory is trusted and owner-managed. The checksum detects source drift; checking the path and executing it are separate reads. Do not update the installed helper while setup runs. This adapter is not a sandbox against another process with the same owner's write access. Stronger process or filesystem isolation is a separate deployment decision.
 
 ## Allocate and release
 
@@ -55,6 +54,6 @@ Run the real linked-worktree acceptance suite inside the Linux guest:
 bash tests/harness/worktree_env.sh "$HOME/.local/share/agent-harness/b5f716904e215122d358fe653e1c8c3c336e5511/worktree_env.py"
 ```
 
-It checks repeated setup, distinct linked-worktree resources, preserved manual files, source drift, missing helper, host refusal, invalid actions, cleanup, and Git ignore coverage. The fixture has its own temporary ledger and removes only its temporary files.
+It checks repeated setup, distinct linked-worktree resources, preserved manual files, source drift, missing/symlink helper, host refusal, wrapper-specific invalid-action messages, cleanup, and Git ignore coverage. The fixture has its own temporary ledger and removes only its temporary files. This owner-local guide stays under tooling, outside the portal's documentation collection.
 
 SSH recipe registration, automatic Orca setup, provider authentication, fail-closed worker hooks, and one live worker task are separate rollout gates. This adapter alone is not evidence that those gates pass. The existing `make verify` and pre-push hook remain the product verification path.

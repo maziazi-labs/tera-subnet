@@ -26,32 +26,41 @@ source "$test_root/linked/.env.worktree"
 [[ "$PORT" != "$first_port" && "$TEST_DATABASE_NAME" != "$first_database" ]]
 
 expect_refusal() {
+  expected_message="$1"
+  shift
   set +e
   "$@" > "$test_root/refusal.log" 2>&1
   status=$?
   set -e
   [[ "$status" == 2 ]] || { cat "$test_root/refusal.log" >&2; return 1; }
+  grep -Fq "$expected_message" "$test_root/refusal.log" || {
+    cat "$test_root/refusal.log" >&2
+    return 1
+  }
 }
 
 cp "$test_root/main/.env.worktree" "$test_root/original.env"
 printf 'MANUAL=preserve\n' > "$test_root/main/.env.worktree"
-(cd "$test_root/main" && expect_refusal bash "$wrapper" allocate)
+(cd "$test_root/main" && expect_refusal 'Refusing manual or edited .env.worktree' bash "$wrapper" allocate)
 [[ "$(cat "$test_root/main/.env.worktree")" == MANUAL=preserve ]]
 cp "$test_root/original.env" "$test_root/main/.env.worktree"
 
-mkdir "$test_root/tampered" "$test_root/bin"
+mkdir "$test_root/tampered" "$test_root/bin" "$test_root/symlink"
 cp "$allocator" "$test_root/tampered/worktree_env.py"
 printf '\n# source drift\n' >> "$test_root/tampered/worktree_env.py"
-(cd "$test_root/main" && expect_refusal env ORCA_HARNESS_ROOT="$test_root/tampered" bash "$wrapper" allocate)
+(cd "$test_root/main" && expect_refusal 'Reviewed allocator checksum mismatch' env ORCA_HARNESS_ROOT="$test_root/tampered" bash "$wrapper" allocate)
 cmp "$test_root/original.env" "$test_root/main/.env.worktree"
-(cd "$test_root/main" && expect_refusal env ORCA_HARNESS_ROOT="$test_root/missing" bash "$wrapper" allocate)
+(cd "$test_root/main" && expect_refusal 'Install the reviewed allocator' env ORCA_HARNESS_ROOT="$test_root/missing" bash "$wrapper" allocate)
+ln -s "$allocator" "$test_root/symlink/worktree_env.py"
+(cd "$test_root/main" && expect_refusal 'Install the reviewed allocator' env ORCA_HARNESS_ROOT="$test_root/symlink" bash "$wrapper" allocate)
 printf '#!/bin/sh\necho Darwin\n' > "$test_root/bin/uname"
 chmod +x "$test_root/bin/uname"
-(cd "$test_root/main" && expect_refusal env PATH="$test_root/bin:$PATH" bash "$wrapper" allocate)
-(cd "$test_root/main" && expect_refusal bash "$wrapper" destroy)
+(cd "$test_root/main" && expect_refusal 'Worktree allocation requires' env PATH="$test_root/bin:$PATH" bash "$wrapper" allocate)
+(cd "$test_root/main" && expect_refusal 'Usage: setup-worktree-env.sh' bash "$wrapper" destroy)
+(cd "$test_root/main" && expect_refusal 'Usage: setup-worktree-env.sh' bash "$wrapper" allocate extra)
 
 (cd "$test_root/main" && bash "$wrapper" release) > "$test_root/release.json"
 (cd "$test_root/linked" && bash "$wrapper" release) > "$test_root/release-linked.json"
 [[ ! -e "$test_root/main/.env.worktree" && ! -e "$test_root/linked/.env.worktree" ]]
 git -C "$repository" check-ignore --no-index .env.worktree >/dev/null
-echo 'worktree-env acceptance: repeat, linked isolation, manual file, drift, missing helper, host refusal, action guard, cleanup, ignore: passed'
+echo 'worktree-env acceptance: repeat, linked isolation, manual file, drift, missing/symlink helper, host refusal, wrapper action guard, cleanup, ignore: passed'
