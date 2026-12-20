@@ -1,6 +1,27 @@
 # Agent worktree environment
 
-The ARM64 Linux adapter prepares development resource identities using the reviewed allocator in `maziazi-labs/runner-infra`. Python source remains outside this repository, in the guest runtime. This adapter does not register an Orca SSH recipe or start an agent.
+The ARM64 Linux adapter prepares development resource identities using the reviewed allocator in `maziazi-labs/runner-infra`. Python source remains outside this repository, in the guest runtime. The root `orca.yaml` defines a persistent OrbStack SSH recipe and invokes allocation as worktree setup. It does not start an agent.
+
+## Coordinator recipe and tracker mapping
+
+`tera-orbstack-ssh` runs on the macOS ARM64 coordinator. Its wrapper verifies both deployed files from runner-infra commit `b4ced88461f920caa72392fa179b1d23161676a2`, then invokes the reviewed create helper. Install `create.sh`, `ssh_environment.py` and owner-managed `orbstack.local.json` under `$HOME/.orca/scripts/env/<commit>/`. The optional `ORCA_ORBSTACK_CONFIG` selects an owner-managed config. No credentials belong in that config. The wrapper refuses missing, symlinked or drifted source, with stdout reserved for the helper's SSH JSON.
+
+The deployment directory is trusted and owner-managed. Hash verification and execution are separate reads, not a sandbox against a process with the same write access. Do not update the helper while create runs. The reviewed helper probes the selected isolated guest, validates the SSH target and repository root, and disables SSH agent forwarding and desktop SSH config. It does not install tools or authenticate providers.
+
+`destroy: none` is intentional: linked worktrees share the persistent project VM, whose lifecycle belongs to the owner. Sleeping or deleting an Orca workspace must not delete that VM. The recipe passes only ORCA_ORBSTACK_CONFIG plus Orca's standard runtime variables. It does not pass host provider/GitHub tokens. Orca's composer reads recipes from the primary checkout; a branch-only static doctor pass does not make the picker available there. Synchronize the primary checkout after human merge.
+
+The global setup command is guest-only. Local coordinator development worktrees use `--setup skip`; do not run an allocator on the host. Guest setup allocates resource identities, not databases, hooks, credentials or worker permissions. It must not be treated as authorization for unrestricted workers.
+
+`.linear.toml` records the verified MAZIAZI LABS workspace, MZL team and immutable Tera Subnet project ID. The project display name is `Tera Subnet`; the repository remains `maziazi-labs/tera-subnet`. A future guard must verify IDs against live tracker state. This file is declarative mapping, not a working WIP/lease or protected-file enforcement layer. Existing CONTRIBUTING.md protections remain authoritative.
+
+Coordinator checks:
+
+```bash
+bash tests/harness/ssh_recipe.sh
+orca vm recipe doctor tera-orbstack-ssh --repo-path "$PWD" --json
+```
+
+The acceptance suite uses synthetic helper digests only in its temporary wrapper copy, without a provider/network call. Separately probe the production wrapper against the exact deployed helper and verify the emitted SSH target. The static doctor's destroy:none warning is accepted for this persistent VM; live doctor and lifecycle evidence remain separate rollout gates.
 
 ## Install the reviewed runtime helper
 
@@ -56,4 +77,4 @@ bash tests/harness/worktree_env.sh "$HOME/.local/share/agent-harness/b5f716904e2
 
 It checks repeated setup, distinct linked-worktree resources, preserved manual files, source drift, missing/symlink helper, host refusal, wrapper-specific invalid-action messages, cleanup, and Git ignore coverage. The fixture has its own temporary ledger and removes only its temporary files. This owner-local guide stays under tooling, outside the portal's documentation collection.
 
-SSH recipe registration, automatic Orca setup, provider authentication, fail-closed worker hooks, and one live worker task are separate rollout gates. This adapter alone is not evidence that those gates pass. The existing `make verify` and pre-push hook remain the product verification path.
+The root recipe and setup wiring need human merge before the primary checkout can expose them. Provider persistence, live environment doctor, fail-closed worker hooks, and one live worker task remain separate rollout gates. This adapter alone is not evidence that those gates pass. The existing `make verify` and pre-push hook remain the product verification path.
