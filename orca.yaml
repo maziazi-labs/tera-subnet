@@ -1,0 +1,11 @@
+scripts:
+  setup: bash scripts/setup-worktree-env.sh allocate
+
+environmentRecipes:
+  - id: tera-orbstack-ssh
+    name: tera-subnet isolated OrbStack SSH
+    create: ./scripts/orca-vm/tera-orbstack-ssh.sh
+    destroy: none
+    passEnv: [ORCA_ORBSTACK_CONFIG]
+    timeoutSeconds:
+      create: 120

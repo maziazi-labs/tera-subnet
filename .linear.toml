@@ -1,0 +1,34 @@
+repo = "maziazi-labs/tera-subnet"
+
+[linear]
+mode = "single-team"
+workspace_id = "b3cd6fba-5a36-4d02-8430-9a0f83718ad5"
+team_key = "MZL"
+team_id = "46a07c8d-58c2-4231-804f-04776b972c26"
+project_id = "e4fdf4e4-22ca-4a3a-ba97-ddab9dee3c58"
+project_name = "Tera Subnet"
+
+[harness]
+isolation_model = "A"
+orbstack_vm = "proj-tera-subnet"
+max_repo_wip = 1
+default_verify = "make verify"
+protected_paths = [
+  "crates/tera-spec-tests/**",
+  "tests/golden/**",
+  "tests/pending.toml",
+  "tests/protected.manifest",
+  "xtask/src/protect.rs",
+  ".github/CODEOWNERS",
+  ".github/workflows/**",
+  "release-please-config.json",
+  "release-gates.toml",
+  "Makefile",
+  "rust-toolchain.toml",
+  "rustfmt.toml",
+  "clippy.toml",
+  "deny.toml",
+  "sidecar/pyproject.toml",
+  ".linear.toml",
+  "orca.yaml",
+]
