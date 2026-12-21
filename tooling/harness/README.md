@@ -12,7 +12,7 @@ The deployment directory is trusted and owner-managed. Hash verification and exe
 
 The global setup command is guest-only. Local coordinator development worktrees use `--setup skip`; do not run an allocator on the host. Guest setup allocates resource identities, not databases, hooks, credentials or worker permissions. It must not be treated as authorization for unrestricted workers.
 
-`.linear.toml` records the verified MAZIAZI LABS workspace, MZL team and immutable Tera Subnet project ID. The project display name is `Tera Subnet`; the repository remains `maziazi-labs/tera-subnet`. A future guard must verify IDs against live tracker state. This file is declarative mapping, not a working WIP/lease or protected-file enforcement layer. Existing CONTRIBUTING.md protections remain authoritative.
+`.linear.toml` records the verified MAZIAZI LABS workspace, MZL team and immutable Tera Subnet project ID. The project display name is `Tera Subnet`; the repository remains `maziazi-labs/tera-subnet`. The host guard verifies these IDs against live tracker data. The mapping alone grants no worker access. Existing CONTRIBUTING.md protections remain authoritative.
 
 Coordinator checks:
 
@@ -22,6 +22,33 @@ orca vm recipe doctor tera-orbstack-ssh --repo-path "$PWD" --json
 ```
 
 The acceptance suite uses synthetic helper digests only in its temporary wrapper copy, without a provider/network call. Separately probe the production wrapper against the exact deployed helper and verify the emitted SSH target. The static doctor's destroy:none warning is accepted for this persistent VM; live doctor and lifecycle evidence remain separate rollout gates.
+
+## Hand off one Linear issue to a worker
+
+Use the external coordinator guard on macOS when the reviewed runtime and host policy are installed. The policy pins label IDs for one workspace and team. Only a Todo leaf with both `agent` and `tech` qualifies. Any one of `needs:plan-approval`, `needs:baseline-signoff`, or `ci:red` stops admission. The coordinator checks up to eight incoming blockers individually. Each must match the workspace, team, and project and be Done (completed). Other relations or incomplete evidence stop admission.
+
+In Bash, start at the clean primary checkout. Set `GUARD` to the absolute path of the installed `linear_guard.py` and `ISSUE` to the Linear identifier. This example reserves one file. Choose the exact file agreed for the task.
+
+```bash
+set -euo pipefail
+task=(--repo-dir "$PWD" --issue "${ISSUE:?set ISSUE}" --owner coordinator-tera
+      --write-scope tooling/harness/README.md)
+python3 -I "${GUARD:?set GUARD}" check "${task[@]}"
+python3 -I "$GUARD" claim "${task[@]}"
+```
+
+`check` does not reserve a slot. Save the successful claim's `result.lease_id` as `LEASE_ID` in the private task record. Recheck the issue while it is still Todo immediately before launch. If the check fails, stop and account for the reservation. Neither command starts a worker.
+
+Use the guarded guest launcher only in a linked Linux worktree on a task branch at the agreed base. Give it the same exact file scope. Keep tracker access and the lease on the host. Move the issue to In Progress when work starts and to In Review when the PR is open.
+
+An expired lease stays quarantined and still occupies its slot. Verify that the worker and its helpers have stopped, even after a disconnect. Only then release that lease on the host with the original owner.
+
+```bash
+python3 -I "$GUARD" release --lease-id "${LEASE_ID:?set LEASE_ID}" \
+  --owner coordinator-tera --confirm-worker-stopped
+```
+
+Releasing a worker slot does not release the guest worktree resources described below.
 
 ## Install the reviewed runtime helper
 
@@ -77,4 +104,4 @@ bash tests/harness/worktree_env.sh "$HOME/.local/share/agent-harness/b5f716904e2
 
 It checks repeated setup, distinct linked-worktree resources, preserved manual files, source drift, missing/symlink helper, host refusal, wrapper-specific invalid-action messages, cleanup, and Git ignore coverage. The fixture has its own temporary ledger and removes only its temporary files. This owner-local guide stays under tooling, outside the portal's documentation collection.
 
-The root recipe and setup wiring need human merge before the primary checkout can expose them. Provider persistence, live environment doctor, fail-closed worker hooks, and one live worker task remain separate rollout gates. This adapter alone is not evidence that those gates pass. The existing `make verify` and pre-push hook remain the product verification path.
+Verify provider access, the live environment, and worker hooks separately from worktree allocation. The existing `make verify` and pre-push hook remain the product verification path.
