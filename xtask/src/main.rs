@@ -51,10 +51,18 @@ fn usage() {
     measure::usage();
 }
 
+/// `git` for the repository of the current directory. In a linked worktree git exports `GIT_DIR` to
+/// hooks without `GIT_WORK_TREE`, which makes the current directory the root of the working tree.
+fn git_command() -> Command {
+    let mut command = Command::new("git");
+    command.env_remove("GIT_DIR");
+    command
+}
+
 /// Root of the git working tree, or the current directory outside git.
 #[must_use]
 pub fn repo_root() -> PathBuf {
-    let from_git = Command::new("git")
+    let from_git = git_command()
         .args(["rev-parse", "--show-toplevel"])
         .output()
         .ok();
@@ -69,7 +77,7 @@ pub fn repo_root() -> PathBuf {
 
 /// Run `git` with the given arguments and return trimmed standard output.
 pub fn git(args: &[&str]) -> Result<String, Failure> {
-    let out = Command::new("git")
+    let out = git_command()
         .args(args)
         .output()
         .map_err(|e| Failure::check(format!("cannot run git: {e}")))?;
