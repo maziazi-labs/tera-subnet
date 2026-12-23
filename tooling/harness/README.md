@@ -27,21 +27,21 @@ The acceptance suite uses synthetic helper digests only in its temporary wrapper
 
 Use the external coordinator guard on macOS when the reviewed runtime and host policy are installed. The policy pins label IDs for one workspace and team. Only a Todo leaf with both `agent` and `tech` qualifies. Any one of `needs:plan-approval`, `needs:baseline-signoff`, or `ci:red` stops admission. The coordinator checks up to eight incoming blockers individually. Each must match the workspace, team, and project and be Done (completed). Other relations or incomplete evidence stop admission.
 
-In Bash, start at the clean primary checkout. Set `GUARD` to the absolute path of the installed `linear_guard.py` and `ISSUE` to the Linear identifier. This example reserves one file. Choose the exact file agreed for the task.
+Run the installed dispatcher `$HOME/.orca/scripts/tera-dispatch.py` from macOS on the coordinator. In Bash, set `ISSUE` to the Linear identifier, `WORKTREE` to the directory name of the guest worktree, and `PROMPT_FILE` to the local file with the task text. `--scope` names the one file agreed for the task. The primary checkout must be clean, on `main`, and equal to the remote. The dispatcher uses its default primary checkout path; `--repo-dir` selects another.
 
 ```bash
-set -euo pipefail
-task=(--repo-dir "$PWD" --issue "${ISSUE:?set ISSUE}" --owner coordinator-tera
-      --write-scope tooling/harness/README.md)
-python3 -I "${GUARD:?set GUARD}" check "${task[@]}"
-python3 -I "$GUARD" claim "${task[@]}"
+python3 "$HOME/.orca/scripts/tera-dispatch.py" "${ISSUE:?set ISSUE}" \
+  --scope tooling/harness/README.md --worktree "${WORKTREE:?set WORKTREE}" --check
+python3 "$HOME/.orca/scripts/tera-dispatch.py" "$ISSUE" \
+  --scope tooling/harness/README.md --worktree "$WORKTREE" \
+  --agent omp --prompt-file "${PROMPT_FILE:?set PROMPT_FILE}"
 ```
 
-`check` does not reserve a slot. Save the successful claim's `result.lease_id` as `LEASE_ID` in the private task record. Recheck the issue while it is still Todo immediately before launch. If the check fails, stop and account for the reservation. Neither command starts a worker.
+The guest worktree must be linked to the issue in Orca, be on a task branch at the same base commit, be clean, and have its `.env.worktree` allocated. `--check` runs the admission and guest preflight checks. It reserves nothing and starts no worker. The second command repeats the checks, claims the slot, moves the issue from Todo to In Progress, and starts the guarded worker. Do not run `linear_guard.py claim` first. The dispatcher sends the worker boundary, the primary checkout's `AGENTS.md`, and the task text in one prompt. Together they may be at most 32 KiB.
 
-Use the guarded guest launcher only in a linked Linux worktree on a task branch at the agreed base. Give it the same exact file scope. Keep tracker access and the lease on the host. Move the issue to In Progress when work starts and to In Review when the PR is open.
+Keep tracker access and the lease on the host. The issue moves to In Review when the PR is open. The dispatcher does not commit, open a PR, or release the slot. After it finishes, inspect the diff, confirm the worker has stopped, and release the lease by hand. If it fails after the claim, inspect the guard status, the issue and the guest before retrying.
 
-An expired lease stays quarantined and still occupies its slot. Verify that the worker and its helpers have stopped, even after a disconnect. Only then release that lease on the host with the original owner.
+An expired lease stays quarantined and still occupies its slot. Verify that the worker and its helpers have stopped, even after a disconnect. Only then release that lease on the host with the original owner. `linear_guard.py status` prints the current lease with its `lease_id`. Set `LEASE_ID` from it, then release the lease by hand. Set `GUARD` to the absolute path of the installed `linear_guard.py`.
 
 ```bash
 python3 -I "$GUARD" release --lease-id "${LEASE_ID:?set LEASE_ID}" \
