@@ -1,7 +1,7 @@
 [package]
 name = "xtask"
 description = "Repository automation: no-manual-version, language-boundary, release-check, and stubs for later checks."
-version = "1.1.0-rc.1"
+version = "1.1.1-rc.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
