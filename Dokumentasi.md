@@ -66,7 +66,7 @@ The web portal and the documentation system are specified in `FRONTEND_SPEC.md` 
 | --- | --- | --- |
 | G-1 | A subnet registered on `test`, activated, with ≥1 validator and ≥3 miners completing ≥10 rounds, with weights revealed on-chain | `scripts/check_testnet.sh` log, netuid, metagraph dump |
 | G-2 | At least one benchmark task where a testnet miner reaches ≥50 % lower Buffer I/O than the anchor baseline with equivalence verified | round record JSON |
-| G-3 | The six adversarial scenarios (§11.1) pass locally on every commit | `make verify` output |
+| G-3 | The seven adversarial scenarios (§11.1) pass locally on every commit | `make verify` output |
 | G-4 | README table comparing 1-shot LLM, single agent with `EXPLAIN` loop, and N-miner best-of-N on ≥2 tasks at equal budget (§13.3) | `benchmarks/empirical/` |
 | G-5 | ≥15 merged PRs by 2026-12-22 and no single large final commit | git log |
 | G-6 | Releases follow the train of §12.7 (v0.1.0 by 12-18 … v1.0.0 by 01-11) with GitHub Release assets and GHCR images; the portal is deployed and linked from the repository | Releases page, repository "About" website field |
