@@ -328,7 +328,13 @@ jobs:
         id: approval
         if: github.event_name == 'pull_request'
         run: echo "flag=${{ contains(github.event.pull_request.labels.*.name, 'tests-change-approved') && '--approved' || '' }}" >> "$GITHUB_OUTPUT"
+      # M5 is a pull-request check: on a push to main there is no pull request to carry the
+      # approval label, and release-please's release commit necessarily changes protected files
+      # (crates/tera-spec-tests/Cargo.toml and its CHANGELOG.md), so `--check` would fail every
+      # release push and block `ci gate`, `versioning`, the assets and the images. The PR already
+      # ran `--check`; the push keeps the M2 lint.
       - run: cargo xtask protect-tests --check --base origin/main ${{ steps.approval.outputs.flag }}
+        if: github.event_name == 'pull_request'
       - run: cargo xtask protect-tests --lint
 
   ci-gate:

@@ -3,7 +3,7 @@
     ".github/CODEOWNERS":
       "5bda1e5c3e21bcfba53a60eb73f9094062b884cd733ce2f19878f70782e62e2e",
     ".github/workflows/pipeline.yml":
-      "e0853fc787b4bb013fa7a197d241e246d82a31906f3c31067af28b5837f1d398",
+      "b5160fce377b8757728a40f875664f5631f94c02018d3c50be7d042e8298d440",
     ".sqlfluff":
       "8aa917dc4d4d4c0be6ed1447d318dee9427dfde7e3316ecb71ca4d2f22a20f86",
     "CONTRIBUTING.md":
@@ -13,7 +13,9 @@
     "clippy.toml":
       "45b78cdac444546d03411bf607b776b2627ec5d043a255765d13cbd670a0606c",
     "crates/tera-spec-tests/Cargo.toml":
-      "e16545f2bc37610fb65508d2d99e9a4fa622a32fd8fca7051f8a804b1877155d",
+      "b922a05df60fb26f1e573be0282e64aa660deaf7d6d8f53cbe664998fc138407",
+    "crates/tera-spec-tests/CHANGELOG.md":
+      "7b2e988840ad0624147dbd94314149d5144e2a90408bf29e1d668b25e7a8f128",
     "crates/tera-spec-tests/README.md":
       "ad3431ca73ac9be40f591b2b752d997e91dcdd8e2586e5d343c1c11119dd1763",
     "crates/tera-spec-tests/src/corpus.rs":
