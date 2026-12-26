@@ -1,11 +1,11 @@
 # PostgreSQL FinOps Optimizer Subnet — Technical Specification
 
 Project: `tera-subnet`. Repository: `https://github.com/maziazi-labs/tera-subnet` (public, organisation `maziazi-labs`, licence Apache-2.0). Target: 2026 Bittensor Global Hackathon, Track 1 (Build a Subnet).
-Spec version: 3 (2026-12-12). Final submission: 2027-01-12 23:59 UTC+8 `[R]` (HackQuest page, §16).
+Spec version: 4 (2026-12-26). Final submission: 2027-01-12 23:59 UTC+8 `[R]` (HackQuest page, §16).
 Language: English (repo document). Author role: Claude Code (architecture/spec). Implementation: ZCode. Review: Claude Code → `REVIEW_NOTES.md`.
 Languages of the code base (D16, D20): **Rust** for everything that is not the Bittensor SDK (validator, miner, SQL analysis, scoring, sandbox, CLI, build tooling); **Python 3.12** only for the thin sidecar that calls the Bittensor SDK v11; **TypeScript** for the web portal; shell only as glue. No Go. Solidity is not used in the MVP (§1.4).
 
-**Status:** draft for implementation. Owner decisions D1–D28 are recorded in §15.2. Open input: D6 (final scale factor needs a measurement), D8 (GitHub handle `@maziazi` to be confirmed), D23 names of crates and binaries. Version 1 went through EGM review stages 5–9 on 2026-12-12 and its findings were resolved in version 2 (`egm-review/goldfish_review_report.md`). Version 3 changes the architecture (Rust, sidecar, monorepo, portal, versioning) and has **not** been re-reviewed.
+**Status:** draft for implementation. Owner decisions D1–D29 are recorded in §15.2. Open input: D6 (final scale factor needs a measurement), D8 (GitHub handle `@maziazi` to be confirmed), D23 names of crates and binaries. Version 1 went through EGM review stages 5–9 on 2026-12-12 and its findings were resolved in version 2 (`egm-review/goldfish_review_report.md`). Version 3 changes the architecture (Rust, sidecar, monorepo, portal, versioning) and has **not** been re-reviewed. Version 4 specifies generated tasks and the simpler incentive (issue #135).
 
 ## Contents
 
@@ -66,7 +66,7 @@ The web portal and the documentation system are specified in `FRONTEND_SPEC.md` 
 | --- | --- | --- |
 | G-1 | A subnet registered on `test`, activated, with ≥1 validator and ≥3 miners completing ≥10 rounds, with weights revealed on-chain | `scripts/check_testnet.sh` log, netuid, metagraph dump |
 | G-2 | At least one benchmark task where a testnet miner reaches ≥50 % lower Buffer I/O than the anchor baseline with equivalence verified | round record JSON |
-| G-3 | The six adversarial scenarios (§11.1) pass locally on every commit | `make verify` output |
+| G-3 | The seven adversarial scenarios (§11.1) pass locally on every commit | `make verify` output |
 | G-4 | README table comparing 1-shot LLM, single agent with `EXPLAIN` loop, and N-miner best-of-N on ≥2 tasks at equal budget (§13.3) | `benchmarks/empirical/` |
 | G-5 | ≥15 merged PRs by 2026-12-22 and no single large final commit | git log |
 | G-6 | Releases follow the train of §12.7 (v0.1.0 by 12-18 … v1.0.0 by 01-11) with GitHub Release assets and GHCR images; the portal is deployed and linked from the repository | Releases page, repository "About" website field |
@@ -84,12 +84,12 @@ The web portal and the documentation system are specified in `FRONTEND_SPEC.md` 
 
 | Tier | Items |
 | --- | --- |
-| Must | testnet walking skeleton (CM-05, release v0.1.0); scoring with hard cap; SQL guard; sandbox; tasks `tpch_q18_large_volume` and `oss_django_orm_pagination`; adversarial scenarios S1–S5 and S6-a/b/c; versioning and release pipeline (§12.7); README table on 2 tasks; portal routes `/`, `/benchmarks`, `/network`; demo video; pitch deck |
-| Must-minus (the fallback if only CM-01 to CM-16 land) | one task pair (`tpch_q18_large_volume`, `oss_django_orm_pagination`); one global ranking with a single EMA (tier labels stay as reporting fields); a guard with rules 1 to 5 and B-tree and `INCLUDE` indexes only; an `echo` miner; the release pipeline; the portal home page with the evidence table |
-| Should | remaining 3 tasks; S6-d/e; anonymizer CLI (tokenise, de-anonymise, JSON-key masking); LLM-loop miner beyond the echo miner; portal `/docs` and `/whitepaper` content; cost estimator on `/benchmarks` |
-| Stretch | strict stats export; protection mechanisms M3, M5, M8; `linux/arm64` images and macOS binaries; held-out private tasks |
+| Must | testnet walking skeleton (CM-05, release v0.1.0); scoring with hard cap; SQL guard; sandbox; generated task per round over the four families (§10.4); adversarial scenarios S1–S5 and S6-a/b/c; versioning and release pipeline (§12.7); README table on 2 tasks; portal routes `/`, `/benchmarks`, `/network`; demo video; pitch deck |
+| Must-minus (the fallback if only CM-01 to CM-16 land) | one family pair (`tpch_q18_large_volume`, `oss_django_orm_pagination` templates); one global ranking with one EMA per hotkey; a guard with rules 1 to 5 and B-tree and `INCLUDE` indexes only; an `echo` miner; the release pipeline; the portal home page with the evidence table |
+| Should | all four families in the generator; S6-d/e; anonymizer CLI (tokenise, de-anonymise, JSON-key masking); LLM-loop miner beyond the echo miner; portal `/docs` and `/whitepaper` content; cost estimator on `/benchmarks` |
+| Stretch | strict stats export; protection mechanisms M3, M5, M8; `linux/arm64` images and macOS binaries |
 
-De-scope order: Phase 1.5 → M3/M5/M8 → arm64 and macOS assets → stats export → tasks 3–5 → per-tier EMA (one global ranking, tier labels kept) → champion verify sets → anonymizer CLI → cost estimator → `/whitepaper` polish. Schedule fallback: if CM-12 is not green by 2026-12-24, the guard ships rules 1 to 5 with B-tree indexes only, and the rest of §6.3 becomes Should. The portal is capped at CM-25 to CM-27 because a good-looking site over a shallow mechanism is the pattern the judges warn about.
+De-scope order: Phase 1.5 → M3/M5/M8 → arm64 and macOS assets → stats export → templates beyond the Must-minus pair (the generator keeps the `tpch_q18_large_volume` and `oss_django_orm_pagination` templates) → anonymizer CLI → cost estimator → `/whitepaper` polish. Schedule fallback: if CM-12 is not green by 2026-12-24, the guard ships rules 1 to 5 with B-tree indexes only, and the rest of §6.3 becomes Should. The portal is capped at CM-25 to CM-27 because a good-looking site over a shallow mechanism is the pattern the judges warn about.
 
 ### 1.3 Corrections and deviations from the source document
 
@@ -107,18 +107,18 @@ De-scope order: Phase 1.5 → M3/M5/M8 → arm64 and macOS assets → stats expo
 | C-10 | TPC-H SF 0.5–1 with `statement_timeout=5000ms` on 1 CPU | `[A]` The baseline would probably exceed 5 s. `[U]` unverified-local: needs measurement. | Default SF 0.1, baseline wall-time rule (§8.5, D6). |
 | C-11 | JOB (IMDb) as dataset | `[D]` The IMDb snapshot is 3.6 GB as CSV (2013) and released for non-commercial use (VLDB 2015). TPC-H data must be labelled "derived from TPC-H" `[R]`. | `job_17a_multi_join` runs on a synthetic JOB-like schema; the real IMDb subset is stretch (§10.1, D6). |
 | C-12 | "pembobotan evaluasi 30 %" | This is the judging weight of the Incentive Design criterion, not a scoring weight. | Ignored for scoring. |
-| C-13 | "Tiered Softmax (γ=2.0)" | Ambiguous. | Power-normalisation `w ∝ E^γ` (§7.6, D7). |
+| C-13 | "Tiered Softmax (γ=2.0)" | Ambiguous. | Power-normalisation `w ∝ E^γ` over one global ranking; no tiers (§7.6, D7, D29). |
 | C-14 | Checkpoint #2 13–22 Dec via Typeform; results 16 Jan | `[R]` HackQuest lists 14–22 Dec, no Typeform found; announcement 19 Jan 2027; organizer holiday 23 Dec–3 Jan. | Plan the testnet run so it does not depend on organizer help (§12.6). |
 | C-15 | (silent) `max_allowed_uids` 64 | `[D]` Default 256, floor 64, trim limited to once per 216,000 blocks. | Keep 256 (§2.6). Top-K sizing uses the number of evaluated miners, not the UID cap. |
-| C-16 | Top 15 % of miners above θ with γ=2 and EMA η=0.2 | `[A]` The source defines sub-specialisations but no weights between them. | Equal tier weights `τ=1/3` and `K=ceil(0.15·n)` where `n` = evaluated miners (§7.6). |
+| C-16 | Top 15 % of miners above θ with γ=2 and EMA η=0.2 | `[A]` The source defines sub-specialisations but no weights between them. | One global ranking with `K=max(1, ceil(0.15·n))` where `n` = evaluated miners, and one EMA per hotkey (§7.6, D29). |
 | C-17 | Dollar estimator, PR generator, and customer flow are part of the Phase 1 commodity (checklist 1.1) | `[A]` They need a synthetic-data generator and production scaling that do not exist yet. | Moved to Phase 1.5 and out of the MVP claims (§14, D15). |
 | C-18 | `sqlfluff` for the maintainability gate | `[V]` Layout and capitalisation rules fail valid queries (27 violations on one TPC-H query). `sqlfluff` is Python, and no Python may sit in the validator's decision path (D16). | The runtime gate is Rust counts plus two rules (D24, §9.3); `sqlfluff` runs only in CI on the five task queries, with the objective rule subset. |
-| C-19 | Baseline is the previous winner for the next round (Recursive Baseline Ratchet) | `[A]` Scores shrink toward zero as the baseline converges, and per-validator champion state diverges. | Fixed anchor baseline for scoring; champion published as a reference and copies earn 0 (§7.7, D11). |
+| C-19 | Baseline is the previous winner for the next round (Recursive Baseline Ratchet) | `[A]` Scores shrink toward zero as the baseline converges, and per-validator champion state diverges. | Fixed anchor baseline for scoring; no champion and no copy rule (§7.7, D11 superseded by D29). |
 | C-20 | Hidden randomized tests, no seed source named | `[A]` A seed derived from a public block hash lets miners compute hidden sets. | Hidden sets derive from the hash of a finalized block after the collection deadline (§3.1, §8.3, D10). |
 | C-21 | Dataset seed mutation per epoch | `[A]` Replaced by two fixed dataset instances with different seeds, because per-epoch rebuilds are expensive. | Equivalence is tested on both instances (§8.1); the PR wording is "tested equivalent", never "proof". |
 | C-22 | Two passes: tracemalloc then sys.monitoring, because they conflict | `[V]` They can run together with identical event counts; the valid reason for two passes is measurement contamination. | Appendix B. |
 | C-23 | Portal reference document: the sidecar contract is "FastAPI … Signed Requests `X-BT-*`" | `[V][D]` The sidecar speaks JSON Lines over a Unix socket (§5.6); the miner's HTTP service is Rust (`axum`) and uses `X-Bittensor-*` (C-01). | Generated API reference comes from `schemars` JSON Schemas, not from FastAPI/OpenAPI (§5.1). |
-| C-24 | Portal reference document: whitepaper and docs present a "Recursive Baseline Ratchet" | `[A]` The scoring baseline is the fixed anchor; the champion is a reference and copies earn 0 (C-19, D11). | Docs and portal say "anchor baseline with a champion reference"; "ratchet" is not claimed. |
+| C-24 | Portal reference document: whitepaper and docs present a "Recursive Baseline Ratchet" | `[A]` The scoring baseline is the fixed anchor; there is no champion (C-19, D11 superseded by D29). | Docs and portal say "fixed anchor baseline"; "ratchet" is not claimed. |
 | C-25 | Portal reference document: guard, hash, and anonymizer use "sqlglot/pg_query"; `pg_query` provides the canonical hash | `[D]` `pg_query` is the only parser (D17); its `fingerprint` ignores constants and substitutes aliases, so it is not the canonical hash (§9.5). | The canonical hash is custom code over the parse tree. |
 | C-26 | Ranking pasted in the session: `pg_query` is "identical to PostgreSQL 16"; sqlparser-rs has a 28.7–30.1 % false-positive rate on 4,505 PostgreSQL queries | `[D]` The crate version `18.1.0` embeds the PostgreSQL **18** grammar. `[R]` The 28.7–30.1 % figure appears in a Databend benchmark discussion, not as a result on 4,505 PostgreSQL queries; the `sql_ast_benchmark` site says reference bindings are exact on their home dialect. | `pg_query` is kept as the only parser for its exactness, with the PG18-versus-16 caveat of §6.3. |
 | C-27 | Portal reference document: images multi-arch (`amd64`, `arm64`), binaries for Linux and macOS | The owner's later instruction: build `linux/amd64` on GitHub Actions. | `linux/amd64` and `x86_64-unknown-linux-gnu` are required; arm64 and macOS are stretch (V-12). |
@@ -136,10 +136,10 @@ No auto-merge, no DDL on customer production, no GPU, no UDFs, no extensions bey
 | Sandbox isolation | Docker container per candidate, no network | gVisor/Firecracker: stronger but slower to set up; revisit for mainnet. Shared PostgreSQL with per-candidate schemas: candidates share one process (D14). |
 | Sandbox lifecycle | Container per candidate from an image with baked data (start 0.35–1.26 s `[V]`) | One container per round with template databases: cheaper but candidates share a process. Persistent container: weakest isolation. |
 | Hidden-set seed | Hash of a finalized block after the deadline | Public start-block seed: derivable. Per-validator secret: validators can disagree on borderline equivalence failures. |
-| Baseline policy | Fixed anchor + published champion, copies earn 0 | Moving baseline (source): erodes the score and needs replicated state. Fixed anchor only: loses the recursive-improvement story. |
+| Baseline policy | Fixed anchor only (D29) | Moving baseline (source): erodes the score and needs replicated state. Published champion with copies earning 0: extra per-task state and a short life when the task changes every round (removed by D29). |
 | Dedup | Hash/plan/coldkey clusters, deterministic lottery order (D3, D4) | Equal split `1/n`: simpler, but weakens the copy penalty and lets one operator with distinct plans collect extra weight. One ticket per coldkey: removes the per-hotkey ticket advantage but changes D3. |
 | Weight shaping | Power-normalisation (γ=2) | Softmax: needs a temperature, no clear benefit. Rank-based weights: discards score magnitude. |
-| Tiering | Three tiers, per-tier EMA (D13) | One global ranking: simpler; two reviewers recommended it. Kept because the tier structure is a visible part of the incentive design; stale tier EMAs are a recorded trade-off (§7.6). |
+| Tiering | One global ranking, one EMA per hotkey (D29) | Three tiers with per-tier EMA (D13): keeps stale EMAs when there are few miners and loses its purpose when the task changes every round; removed by D29 (§7.6). |
 | Anonymizer role | Standalone local CLI (D15) | Validator-side per-epoch tokenisation of public tasks: needs a rename layer for the baked dataset and does not hide query structure. |
 | Equivalence compare | Row comparison in the Rust evaluator for every executor | In-database digest: PostgreSQL-only, so the unit-test executor would not exercise the production path. |
 | SQL parsing | `pg_query` only (D17) | `sqlparser` as a second parser: pure Rust and fast, but it is not PostgreSQL's parser, it can reject valid PostgreSQL, and the two parsers need a conflict rule. sqlglot and pglast: Python, so they stay frozen as prototypes. Keeping a Python oracle alive: double maintenance (the corpus is frozen as JSON instead). |
@@ -307,21 +307,21 @@ Fallback rule: when a Python namespace is missing or differs, the sidecar runs t
 | `COLLECT_BLOCKS` | 50 | ≈600 s for miners to answer |
 | `deadline_block` | `round_start_block + COLLECT_BLOCKS` | |
 | `EVAL_END_MARGIN_BLOCKS` | 10 | evaluation must end this many blocks before the next round |
-| `TASK_ORDER` | `[tpch_q09_profit_measure, tpch_q18_large_volume, job_17a_multi_join, oss_supabase_audit_filter, oss_django_orm_pagination]` | task of a round = `TASK_ORDER[round_id % 5]` |
-| `PUBLIC_SEED` | `blake2b(block_hash(round_start_block))`, 16-byte digest | public parameter mutation only |
+| `TASK_FAMILIES` | `[tpch, job, audit, django]` | order of the family draw of `generate_task` (§10.4); replaces the fixed `TASK_ORDER` |
+| `PUBLIC_SEED` | `blake2b(block_hash(round_start_block))`, 16-byte digest | generated task and public parameter sets (§10.4) |
 | `RESULT_SEED` | `blake2b(block_hash(deadline_block))`, 16-byte digest, from a **finalized** block | hidden parameter sets, dedup order key (D10) |
 
 `RESULT_SEED` does not exist until `deadline_block` is finalized, which is after every miner has answered; a miner cannot compute it. All validators derive the same value. A validator that restarts re-derives it from chain data through `sync_chain`.
 
 Round steps:
 
-1. Derive `round_id`, pick the task, derive public parameter sets from `PUBLIC_SEED` (§10.3).
+1. Derive `round_id`; generate the task from `PUBLIC_SEED` and a draw index, probing draws in order until one is accepted (§10.4); derive public parameter sets from `PUBLIC_SEED` (§10.3).
 2. Read the metagraph (`sync_chain`). Query every miner with a served axon, except the subnet-owner hotkey, with a signed `POST /v1/optimize` (§5). No incentive-based filter: new miners must be queried.
 3. Collect answers until `deadline_block`.
 4. Wait until `deadline_block` is finalized, derive `RESULT_SEED`, derive hidden sets.
-5. Self-test the anchor baseline (§8.4), evaluate candidates and the current champion (§7.7).
-6. Score, dedup, tier, EMA (§7).
-7. Update the champion (§7.7); persist the round record (§6.1).
+5. Self-test the anchor baseline (§8.4), evaluate candidates.
+6. Score, dedup, top fraction, EMA (§7).
+7. Persist the round record (§6.1).
 8. Submit weights (§6.6) if the chain's rate limit allows it.
 
 ### 3.2 Time budget
@@ -333,7 +333,8 @@ Round steps:
 | Evaluation window | ≈720 s | 1,440 − 600 − 10 blocks margin (120 s); finality lag shortens it by a few blocks `[U]` |
 | Per-candidate hard budget | 60 s | `CANDIDATE_BUDGET_S` `[A]`; expected ≈40 s (container start 0.35–1.26 s `[V]`, indexes, 8 equivalence queries, 9 measured explains) `[U]` unverified-local |
 | Concurrency | 2 containers | `MAX_CONCURRENT_SANDBOXES` |
-| Capacity | `floor(720 × 2 / 60) = 24` candidate slots | minus 3 for the anchor self-test (2) and the champion re-evaluation (1) |
+| Capacity | `floor(720 × 2 / 60) = 24` candidate slots | minus 2 for the anchor self-test (2) |
+| Task draw probe | ≤ 200 s worst case | `MAX_TASK_DRAWS = 4` × (10 s container + 2 × 20 s query); runs inside the 600 s collection window (§10.4) |
 | `MAX_EVAL_PER_ROUND` | 16 | conservative |
 
 If more than `MAX_EVAL_PER_ROUND` miners answered, candidates are evaluated in ascending `blake2b(RESULT_SEED ‖ hotkey)` order; miners not reached keep their EMA unchanged and are not penalised. If evaluation overruns the window, the remaining candidates are skipped the same way.
@@ -343,7 +344,7 @@ If more than `MAX_EVAL_PER_ROUND` miners answered, candidates are evaluated in a
 Validators agree on: the task, the public and hidden parameter sets, the anchor baseline, the dedup order, and the scoring function. They do **not** necessarily agree on the set of answers, because each validator queries miners independently and LLM miners are non-deterministic. Two mitigations:
 
 1. **Miner contract:** a miner returns the same solution for the same `(task_id, round_id)` to every validator (answer caching, §6.8).
-2. **Accepted limit:** the champion state (§7.7) is local to each validator. A new or restarted validator has no champion until it earns one; it differs from others only in zeroing copies of the champion (R-12).
+2. **Accepted limit:** the EMA state (§6.10) is local to each validator; a new or restarted validator starts every hotkey at 0 and records `ema_cold_start = true` (R-12).
 
 ---
 
@@ -372,8 +373,8 @@ tera-subnet/
 ├── crates/
 │   ├── tera-core/                  # serde types, JSON Schema (schemars), error codes, constants, config
 │   ├── tera-sql/                   # guard, index rules, canonical hash, plan-shape hash, SQL gate, anonymizer (pg_query)
-│   ├── tera-scoring/               # pure engine: formula, dedup, tiering, EMA, champion (libm)
-│   ├── tera-tasks/                 # task specs (TOML), parameter sampling, lock file
+│   ├── tera-scoring/               # pure engine: formula, dedup, top fraction, EMA (libm)
+│   ├── tera-tasks/                 # task generator, family templates, parameter sampling, lock file
 │   ├── tera-sandbox/               # image recipe helpers, container runner, executors, measurement, equivalence
 │   ├── tera-sidecar-client/        # spawns and supervises the sidecar; JSON-lines client over a Unix socket
 │   ├── tera-validator/             # binary: round runner, evaluator, miner client, store
@@ -465,7 +466,7 @@ pub struct OptimizeRequest {
     pub result_order: ResultOrder,               // any | ordered
     pub baseline: Solution,                      // the anchor: original query, no new indexes
     pub baseline_plan: Option<Value>,            // EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) of the anchor on public_params[0]
-    pub champion: Option<Solution>, pub champion_buffers: Option<u64>,   // reference only (§7.7)
+    pub champion: Option<Solution>, pub champion_buffers: Option<u64>,   // optional, always None; wire version 1 compatibility (§7.7)
     pub limits: Limits,
 }   // never sent: hidden parameter sets, RESULT_SEED, PUBLIC_SEED
 pub struct OptimizeResponse { pub schema_version: SchemaVersion, pub request_id: Uuid, pub task_id: String,
@@ -475,7 +476,7 @@ pub struct OptimizeResponse { pub schema_version: SchemaVersion, pub request_id:
 Example (abridged):
 
 ```json
-{ "schema_version": "1", "request_id": "0c0b0a3e-…", "task_id": "tpch_q18_large_volume", "round_id": 1042,
+{ "schema_version": "1", "request_id": "0c0b0a3e-…", "task_id": "gen_tpch_0c0b0a3e4f5a6b7c", "round_id": 1042,
   "deadline_unix_ms": 1797000000000, "dataset_id": "ghcr.io/maziazi-labs/tera-subnet-sandbox-tpch@sha256:ab12…",
   "ddl": ["CREATE TABLE lineitem (l_orderkey bigint, … PRIMARY KEY (l_orderkey, l_linenumber));"],
   "param_specs": [{"name": "qty", "pg_type": "numeric"}, {"name": "since", "pg_type": "date"}],
@@ -487,7 +488,7 @@ Example (abridged):
 ```
 
 ```json
-{ "schema_version": "1", "request_id": "0c0b0a3e-…", "task_id": "tpch_q18_large_volume", "round_id": 1042,
+{ "schema_version": "1", "request_id": "0c0b0a3e-…", "task_id": "gen_tpch_0c0b0a3e4f5a6b7c", "round_id": 1042,
   "solution": { "rewritten_sql": "WITH big AS (SELECT l_orderkey FROM lineitem GROUP BY l_orderkey HAVING SUM(l_quantity) > $1) SELECT …",
                 "new_indexes": [{ "name": "ix_1", "table": "orders", "method": "btree",
                                   "columns": [{"expr": "o_orderdate"}], "include": ["o_custkey", "o_totalprice"], "where": null }] },
@@ -539,7 +540,7 @@ Evaluation outcomes. They are stored in the round record as `reject_reason` (`No
 | `SANDBOX_FAILURE` | infrastructure | **validator**; retried, not scored |
 | `NO_IMPROVEMENT` | scoring | informational (`G=1`, `I=0`) |
 
-`ANON_UDF_UNSUPPORTED` is an anonymizer CLI error, not a reject reason. `NO_ELIGIBLE` is a tier log event (§7.6).
+`ANON_UDF_UNSUPPORTED` is an anonymizer CLI error, not a reject reason. `NO_ELIGIBLE` is a log event (§7.6) and `TASK_GENERATION_FAILED` is a round-level log event (§10.4); neither is a reject reason.
 
 ### 5.6 Sidecar protocol (decision D16)
 
@@ -592,18 +593,17 @@ pub struct Measurement {              // aggregate over the three measured sets 
 }
 pub struct ParamDomain { pub name: String, pub kind: DomainKind, pub spec: toml::Table }   // choice | int_range | date_range | date_window | text_template
 pub struct ColumnSpec { pub kind: ColumnKind, pub round_digits: Option<u8> }               // int numeric text date timestamp bool
-pub struct TaskSpec { pub task_id: String, pub tier: Tier, pub dataset_id: String, pub ddl: Vec<String>, pub query: String,
+pub struct TaskSpec { pub task_id: String, pub family: ImageFamily, pub draw_index: u32, pub dataset_id: String, pub ddl: Vec<String>, pub query: String,
     pub param_specs: Vec<ParamSpec>, pub param_domains: Vec<ParamDomain>, pub result_order: ResultOrder,
-    pub columns: Vec<ColumnSpec>, pub min_result_rows: u32, pub statement_timeout_ms: u32, pub allowed_functions: BTreeSet<String> }
+    pub columns: Vec<ColumnSpec>, pub min_result_rows: u32, pub statement_timeout_ms: u32, pub allowed_functions: BTreeSet<String>,
+    pub template_id: String, pub inefficiency: String }                                      // generated by §10.4
 pub struct MinerIdentity { pub uid: u16, pub hotkey: String, pub coldkey: String }
 pub struct EvalResult { pub miner: MinerIdentity, pub reject_reason: Option<RejectReason>, pub solution: Option<Solution>,
     pub canonical_hash: Option<String>, pub node_count: Option<u32>, pub measurement: Option<Measurement> }
 pub struct ScoredEntry { pub result: EvalResult, pub gate_ok: bool, pub i: f64, pub d: f64, pub e: f64 }
-pub struct Champion { pub task_id: String, pub solution: Solution, pub r: u64, pub round_id: u64, pub rounds_unchanged: u32 }
-pub struct RoundRecord { pub round_id: u64, pub task_id: String, pub public_seed_hex: String, pub result_seed_hex: String,
+pub struct RoundRecord { pub round_id: u64, pub task_id: String, pub draw_index: u32, pub public_seed_hex: String, pub result_seed_hex: String,
     pub task_lock_digest: String, pub sandbox_image_digest: String, pub arch: String, pub anchor: Measurement,
-    pub champion_before: Option<Champion>, pub champion_after: Option<Champion>, pub entries: Vec<ScoredEntry>,
-    pub tier_weights: BTreeMap<String, f64>, pub submitted: Option<WeightSubmitResult> }
+    pub entries: Vec<ScoredEntry>, pub weights: BTreeMap<String, f64>, pub submitted: Option<WeightSubmitResult> }
 pub struct WeightSubmitResult { pub ok: bool, pub block: Option<u64>, pub error_code: Option<String> }
 pub struct MinerFailure { pub reason: RejectReason, pub detail: String }   // returned by MinerClient
 ```
@@ -694,7 +694,7 @@ impl Evaluator {
 }
 ```
 
-`ParamSets` = `public` (2), `hidden` (4, from `RESULT_SEED`, `set_index` 0 to 3), `verify` (4, from the same `RESULT_SEED`, `set_index` 4 to 7, used only to adopt a champion). `AnchorRows` caches the anchor's rows per `(database, parameter set)` for the round. The container is driven with `tokio::process` and the `docker` CLI, as in the verified recipe (§8.1).
+`ParamSets` = `public` (2, from `PUBLIC_SEED`, `set_index` 0 and 1), `hidden` (4, from `RESULT_SEED`, `set_index` 0 to 3). There are no verify sets (the champion is removed, §7.7). `AnchorRows` caches the anchor's rows per `(database, parameter set)` for the round. The container is driven with `tokio::process` and the `docker` CLI, as in the verified recipe (§8.1).
 
 ### 6.6 Validator and miner
 
@@ -719,12 +719,10 @@ impl WeightSetter { pub async fn assert_ready(&self) -> Result<(), ReadyError>; 
 pub fn x_penalty(index_ratio: f64) -> f64;
 pub fn p_penalty(l_over_l0: f64) -> f64;
 pub fn raw_score(gate_ok: bool, r0: u64, r: u64, c0: f64, c: f64, index_ratio: f64, l0: u32, node_count: u32) -> Result<f64, ScoreError>;   // I
-pub fn dedup(entries: &mut [ScoredEntry], result_seed: &[u8; 16], champion: Option<&Champion>, plateau: bool);             // sets D and E (§7.5)
-pub fn tier_weights(scores: &BTreeMap<String, f64>, n_miners: usize) -> BTreeMap<String, f64>;                              // per hotkey, one tier (§7.6)
-pub fn ema_update(prev: &BTreeMap<String, f64>, new: &BTreeMap<String, f64>, eta: f64, touched: &BTreeSet<String>) -> BTreeMap<String, f64>;
-pub fn combine_tiers(per_tier: &BTreeMap<String, BTreeMap<String, f64>>) -> BTreeMap<String, f64>;
+pub fn dedup(entries: &mut [ScoredEntry], result_seed: &[u8; 16]);                                                          // sets D and E (§7.5)
+pub fn round_weights(scores: &BTreeMap<String, f64>, n_miners: usize) -> BTreeMap<String, f64>;                              // top fraction of one ranking (§7.6)
+pub fn ema_update(prev: &BTreeMap<String, f64>, new: &BTreeMap<String, f64>, eta: f64, touched: &BTreeSet<String>) -> BTreeMap<String, f64>;   // one EMA per hotkey (§7.6)
 pub fn weight_vector(w: &BTreeMap<String, f64>, min_allowed_weights: usize) -> BTreeMap<String, f64>;
-pub fn next_champion(current: Option<&Champion>, entries: &[ScoredEntry], r_current_now: Option<u64>, round_id: u64) -> Option<Champion>;
 ```
 
 Maps are keyed by **hotkey**, not UID, so a recycled UID inherits nothing (§7.6). `BTreeMap` is used everywhere so iteration order is deterministic.
@@ -734,7 +732,7 @@ Maps are keyed by **hotkey**, not UID, so a recycled UID inherits nothing (§7.6
 - `echo`: returns the baseline unchanged (valid, scores `NO_IMPROVEMENT`); used by the walking skeleton (CM-05).
 - `llm_loop` (Rust, `reqwest`): provider-agnostic reference.
   1. Cache: results are stored per `(task_id, round_id)`, so every validator that asks receives the same `Solution` (§3.3).
-  2. Loop (at most `MINER_MAX_ITERATIONS = 6`; stop at `MINER_BUDGET_S = 480` or after 2 iterations without improvement): prompt the model with the DDL, anchor query, anchor plan, champion (if any), and the rules of §6.3; pass the proposal through the shared guard (`tera-sql`); run it on a local PostgreSQL container started from `dataset_id` for equivalence on the public sets and for `EXPLAIN (ANALYZE, BUFFERS)`; feed the numbers back.
+  2. Loop (at most `MINER_MAX_ITERATIONS = 6`; stop at `MINER_BUDGET_S = 480` or after 2 iterations without improvement): prompt the model with the DDL, anchor query, anchor plan, and the rules of §6.3; pass the proposal through the shared guard (`tera-sql`); run it on a local PostgreSQL container started from `dataset_id` for equivalence on the public sets and for `EXPLAIN (ANALYZE, BUFFERS)`; feed the numbers back.
   3. Return the best equivalent proposal, or the baseline when none is equivalent.
   4. Model and credentials come from the environment (§6.9); `MAX_TOKENS_PER_REQUEST` bounds cost. The prompt and loop are the operator's competitive edge; this document fixes the interface and the safe fallback.
 - `external`: runs a command named by `PGFIN_STRATEGY_CMD` as a subprocess; the `OptimizeRequest` JSON goes to its stdin and a `Solution` JSON is read from its stdout, with a timeout of `MINER_BUDGET_S`. This lets an operator write a strategy in any language (Python included) without touching the Rust service.
@@ -749,7 +747,7 @@ Maps are keyed by **hotkey**, not UID, so a recycled UID inherits nothing (§7.6
 | `PGFIN_WALLET_NAME`, `PGFIN_HOTKEY`, `PGFIN_WALLET_PATH` | both, passed to the sidecar | wallet location; password only through `BT_WALLET_PASSWORD_FILE` |
 | `PGFIN_RUNTIME_DIR` | both | directory of the sidecar socket (mode 0700) |
 | `PGFIN_BIND`, `PGFIN_PORT` | miner | listen address (default `0.0.0.0:8091`) |
-| `PGFIN_STORE_DIR` | validator | round records, champion state |
+| `PGFIN_STORE_DIR` | validator | round records, EMA state |
 | `PGFIN_SANDBOX_IMAGE` | validator | image reference pinned by digest |
 | `PGFIN_ALLOW_PRIVATE_MINERS` | validator | `1` only for local development |
 | `PGFIN_MIN_VALIDATOR_STAKE` | miner | default 0 |
@@ -766,11 +764,10 @@ The review of 2026-12-12 (`egm-review/v3/`, local) found these signatures missin
 
 ```rust
 // crates/tera-tasks
-pub struct TaskSpec { pub id: TaskId, pub family: ImageFamily, pub baseline_sql: String, pub param_domains: Vec<ParamDomain>, pub allowed_tables: Vec<String>, pub allowed_functions: Vec<String>, pub min_result_rows: u64 }
-pub fn load_spec(path: &Path) -> Result<TaskSpec, SpecError>;                                // crates/tera-tasks/specs/<task_id>.toml
+pub fn generate_task(public_seed: &[u8; 16], draw_index: u32) -> TaskSpec;                   // §10.4, pure
 pub fn sample_sets(spec: &TaskSpec, tag: SeedTag, seed32raw: &[u8; 32], set_index: u32) -> ParamSet;   // §8.3, pure
-pub fn read_lock(path: &Path) -> Result<TaskLock, LockError>;                                 // crates/tera-tasks/lock.json
-pub fn write_lock(path: &Path, lock: &TaskLock) -> Result<(), LockError>;                    // atomic: <path>.tmp, fsync, rename
+pub fn read_lock(path: &Path) -> Result<FamilyLock, LockError>;                              // crates/tera-tasks/lock.json, one entry per family
+pub fn write_lock(path: &Path, lock: &FamilyLock) -> Result<(), LockError>;                  // atomic: <path>.tmp, fsync, rename
 
 // crates/tera-validator
 pub fn derive_result_seed(chain: &dyn ChainReader, round_id: u64) -> Result<[u8; 16], SeedNotAvailable>;   // §3.1; SeedNotAvailable until deadline_block is final
@@ -779,22 +776,12 @@ impl RoundRunner {
 }
 impl Store {                                                                                 // PGFIN_STORE_DIR
     pub fn round_path(&self, round_id: u64) -> PathBuf;                                       // rounds/<round_id>.json
-    pub fn champion_path(&self, task_id: &str) -> PathBuf;                                    // champions/<task_id>.json
-    pub fn ema_path(&self) -> PathBuf;                                                        // ema.json: W[tier][hotkey] and last_update_round[tier]
+    pub fn ema_path(&self) -> PathBuf;                                                        // ema.json: W[hotkey] and last_update_round
     pub fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError>;          // tmp, fsync, rename; a torn file is never read
 }
 ```
 
-**EMA state.** `W[tier][hotkey]` lives in `ema.json` and is loaded at start. A missing file starts every hotkey at 0 and writes `ema_cold_start = true` into the next `RoundRecord`; a restart with the file present continues the series (R-12).
-
-**Champion verification (the `verify` sets).** The four verify sets run on database `alt`, in a fresh container, with anchor rows measured once per round and cached in `AnchorRows` next to the 8 scoring pairs. The runner calls `Evaluator::verify_champion` for entries in ascending `R` order until one returns true and sets `ScoredEntry.verified`; `next_champion(current, entries, r_current_now, round_id)` stays pure and considers only entries with `G = 1`, `verified = true`, and not champion copies. An entry that fails verification is skipped and the next-best entry is tried; when none qualifies the champion is unchanged and `rounds_unchanged` increments.
-
-```rust
-impl Evaluator {
-    pub fn verify_champion(&self, task: &TaskSpec, cand: &Candidate, sets: &[ParamSet], rows: &AnchorRows) -> Result<bool, EvalError>;   // equivalence on the verify sets, database alt
-}
-pub struct ScoredEntry { /* … */ pub verified: bool }
-```
+**EMA state.** `W[hotkey]` is one map in `ema.json` and is loaded at start. A missing file starts every hotkey at 0 and writes `ema_cold_start = true` into the next `RoundRecord`; a restart with the file present continues the series (R-12). There is no per-tier state and no champion state (S7-i, S7-l).
 
 ## 7. Scoring specification
 
@@ -802,11 +789,11 @@ pub struct ScoredEntry { /* … */ pub verified: bool }
 
 - **Anchor.** The original task: the original query on the original schema with no new indexes. All scores are measured against the anchor (D11). The anchor is measured by the validator in the same image and settings as candidates, at the start of the evaluation window, and is never miner-supplied.
 - `R0`, `C0`: anchor Buffer I/O and planner cost. `R`, `C`: candidate values. Both are **medians over the three measured parameter sets** (`public[0]`, `hidden[0]`, `hidden[1]`, §8.4). Per set, `R` = `BufferCounts.total` of the **top plan node** (hit + read + temp read + temp written) `[D]` (upper-node counts include children); planning buffers are excluded. `C` = `Total Cost` of the top node.
-- `L`, `L0`: node counts of the canonical candidate and anchor queries (§6.3). `L0` is recorded in `crates/tera-tasks/lock.json`.
+- `L`, `L0`: node counts of the canonical candidate and anchor queries (§6.3). `L0` is the node count of the generated anchor query, measured every round (§8.4, §10.4); it is not stored in `lock.json`.
 - `index_ratio` = `Σ pg_relation_size(new indexes in database main) / Σ pg_relation_size(distinct tables that received a new index)`. It is `0.0` when the candidate adds no index (no division).
-- `new_indexes` is the **complete** set added to the original schema, at most 3. A candidate that wants to build on the champion repeats the champion's indexes inside its own 3.
+- `new_indexes` is the **complete** set added to the original schema, at most 3.
 - `G ∈ {0,1}`: 1 iff the static guard passes, the maintainability gate passes, results are equal on all parameter sets and both dataset instances, no miner statement timed out or failed, every measured set is stable, and `index_ratio ≤ 1.0`. `G` is computed by the evaluator and passed to `raw_score` as `gate_ok`.
-- Anchor validity: `raw_score` returns `ScoreError` when `R0 < MIN_R0`, `C0 ≤ 0`, `L0 ≤ 0`, or any input is NaN or negative. `MIN_R0` is checked once at task registration (§8.5), not per round.
+- Anchor validity: `raw_score` returns `ScoreError` when `R0 < MIN_R0`, `C0 ≤ 0`, `L0 ≤ 0`, or any input is NaN or negative. `MIN_R0` is checked when the anchor of the round is measured (§8.4, §10.4).
 
 ### 7.2 Raw score
 
@@ -840,13 +827,14 @@ Case C (ratio 2.0) scores 0.333 without the cap, above case F (an honest 40 % R 
 
 ### 7.5 De-duplication (`D`, `E`) — decisions D3 and D4
 
-Input: scored entries of one task round, after champion handling.
+Input: scored entries of one round.
 
-1. **Champion copies.** An entry whose `canonical_hash` or `plan_shape_hash` equals the champion's gets `D = 0` and takes no part in clustering (§7.7), unless the plateau rule is active.
-2. **Participants.** Only entries with `G=1` take part. `G=0` entries have `I=0` and are ignored.
-3. **Clusters** are the connected components (union-find) of the graph whose edges join entries with the same `canonical_hash`, the same `plan_shape_hash`, or the same `coldkey`.
-4. **Order inside a cluster:** ascending `blake2b(RESULT_SEED ‖ hotkey_public_key_32_bytes)` with a 16-byte digest; ties (practically impossible) break on the SS58 string. `RESULT_SEED` is unknown to miners until after they answer, and every validator derives the same value.
-5. **Factor:** rank 1 gets `D = 1.0`; rank `r > 1` gets `D = 0.1 / r`. `E = I · D`.
+1. **Participants.** Only entries with `G=1` take part. `G=0` entries have `I=0` and are ignored.
+2. **Clusters** are the connected components (union-find) of the graph whose edges join entries with the same `canonical_hash`, the same `plan_shape_hash`, or the same `coldkey`.
+3. **Order inside a cluster:** ascending `blake2b(RESULT_SEED ‖ hotkey_public_key_32_bytes)` with a 16-byte digest; ties (practically impossible) break on the SS58 string. `RESULT_SEED` is unknown to miners until after they answer, and every validator derives the same value.
+4. **Factor:** rank 1 gets `D = 1.0`; rank `r > 1` gets `D = 0.1 / r`. `E = I · D`.
+
+There is no champion copy filter and no plateau rule; `D` depends only on the round's entries and `RESULT_SEED` (S7-i).
 
 Bound `[V]`: with `n` identical hotkeys the total of `D` is `1 + 0.1·Σ_{r=2..n}(1/r)`; for `n = 10` it is **1.192897**, so a 10-hotkey Sybil gains at most 19.3 % over one hotkey before normalisation. Example: three identical solutions with `I = 0.6` earn `E = 0.6, 0.03, 0.02`.
 
@@ -858,36 +846,33 @@ Known limitations (accepted, R-13):
 - A coldkey can bridge two otherwise unrelated clusters into one (test S4-f documents this).
 - Operators with several coldkeys and distinct solutions are not penalised; the registration burn per hotkey is the only cost.
 
-### 7.6 Tiering and weights (decision D13)
+### 7.6 Top fraction, weights, and moving average (decisions D7 and D29)
 
-Tiers `[A]`: `analytical` = {`tpch_q09_profit_measure`, `tpch_q18_large_volume`}; `join_order` = {`job_17a_multi_join`}; `index_tuning` = {`oss_supabase_audit_filter`, `oss_django_orm_pagination`}.
+There is one ranking. The three tiers of the earlier design are removed; the top fraction is taken over all evaluated miners of the round.
 
-After each round, for the tier `t` of that round's task (all other tiers are held unchanged):
+After each round:
 
-1. `n` = number of miners evaluated this round (`n ≥ 1`). `s_i = E_i` for miners evaluated; a miner that was queried but failed collection counts as `s_i = 0`; a miner that was not reached because of `MAX_EVAL_PER_ROUND` or `SANDBOX_FAILURE` is left out of the update (its tier EMA is unchanged).
+1. `n` = number of miners evaluated this round (`n ≥ 1`). `s_i = E_i` for miners evaluated; a miner that was queried but failed collection counts as `s_i = 0`; a miner that was not reached because of `MAX_EVAL_PER_ROUND` or `SANDBOX_FAILURE` is left out of the update (its EMA is unchanged).
 2. Eligible: `s_i > THETA = 0.05`. `K = max(1, ceil(0.15 · n))`; keep the top `K` eligible entries by `s_i` (ties by hotkey order). Examples: `n=20 → K=3`, `n=14 → 3`, `n=8 → 2`.
 3. `w_i = s_i^γ / Σ s_j^γ` over the kept entries, `γ = 2.0` (power-normalisation). Golden with `n = 20`: `E = [0.66, 0.34, 0.10, 0.04]` → `[0.776194, 0.205987, 0.017819]`; the 0.04 entry is below θ.
-4. `W[t][i] ← (1−η)·W[t][i] + η·w_i` for every miner in the update, `η = 0.2`; miners in the update with `w_i = 0` decay.
-5. If no miner is eligible, skip the tier update and log `NO_ELIGIBLE`.
+4. One moving average per hotkey: `W[i] ← (1−η)·W[i] + η·w_i` for every miner in the update, `η = 0.2`; miners in the update with `w_i = 0` decay.
+5. If no miner is eligible, skip the update and log `NO_ELIGIBLE`.
 
-`W[t]` is keyed by **hotkey**. When the metagraph shows a different hotkey on a UID, the old hotkey's entries are dropped, so a recycled UID inherits nothing.
+`W` is keyed by **hotkey**. When the metagraph shows a different hotkey on a UID, the old hotkey's entry is dropped, so a recycled UID inherits nothing.
 
-Final weight: `W_i = Σ_t τ_t · W[t][i]` with `τ_t = 1/3`. **Submitted vector:** entries with `W_i ≥ W_FLOOR = 1e-3`, at most `MAX_WEIGHT_ENTRIES = 64`; if fewer than `min_allowed_weights` entries remain, add the next largest positive `W_i`; if the vector is still shorter, or empty (no tier has ever had an eligible miner), `set_weights` is skipped and the validator logs it. The EMA is never exactly zero, so after a few rounds the vector has more than `K` entries; the cap on non-zero weights applies to the per-round `w`, not to the EMA (S4-d tests the former, S6-g the latter).
+**Submitted vector:** entries with `W_i ≥ W_FLOOR = 1e-3`, at most `MAX_WEIGHT_ENTRIES = 64`; if fewer than `min_allowed_weights` entries remain, add the next largest positive `W_i`; if the vector is still shorter, or empty (no miner has ever been eligible), `set_weights` is skipped and the validator logs it. The EMA is never exactly zero, so after a few rounds the vector has more than `K` entries; the cap on non-zero weights applies to the per-round `w`, not to the EMA (S4-d tests the former, S6-g the latter).
 
-Trade-off recorded for D13: with ≤8 miners the tier structure has little data, and each tier updates only every fifth round (about 2 hours), so its EMA is stale in between. The README names this "power-normalised tiering".
+The mechanism is power-normalisation over the top fraction of one ranking (S7-k, S7-l).
 
-### 7.7 Champion reference and copy rule (decision D11)
+### 7.7 Champion field (retired; wire compatibility)
 
-- **Champion** per task: the best verified solution so far, with its measured `R`. It is published to miners in `OptimizeRequest.champion` as a reference to build on. It never changes the anchor, so scores stay comparable across rounds and no score erosion occurs.
-- **Copy rule:** entries equal to the champion by canonical hash or plan-shape hash get `D = 0` (§7.5). This removes the incentive to resubmit the published champion.
-- **Update, at the end of the task's round:**
-  1. Re-evaluate the current champion as a pseudo-candidate in the same sandbox with the same sets, giving `r_current_now`. With no champion, `r_current_now = R0`.
-  2. Take the best `G=1` entry that is not a champion copy, by lowest `R`.
-  3. It becomes champion iff `(r_current_now − R_new)/r_current_now ≥ RATCHET_MIN_GAIN = 0.02` **and** it still passes equivalence on the `verify` sets (§6.5).
-  4. `rounds_unchanged` increments on every round of that task without a change and resets to 0 on a change.
-- **Plateau rule:** when `rounds_unchanged ≥ PLATEAU_TASK_ROUNDS = 6`, the copy rule is off for that task until a new champion appears. This keeps emission flowing once everybody has converged.
-- **State:** `tera-validator`'s store keeps one JSON file per task under `PGFIN_STORE_DIR`. A validator without state starts with no champion, so it does not zero copies of the champion; that is the only effect (R-12). Replicating the champion log across validators is deferred.
-- `MIN_R0` and `L0` apply to the anchor only, so the champion cannot push a task below the registration floor.
+The incentive has **no champion**, no copy rule, no plateau rule, and no per-task champion state.
+
+- `OptimizeRequest.champion` and `OptimizeRequest.champion_buffers` stay in wire schema version `"1"` as optional fields that are always `None` (`null` in JSON). They are never populated by the validator, are ignored by scoring, and remain for wire compatibility only (§5.3). The miner's LLM loop receives no champion reference (§6.8).
+- The `Champion` type, `RoundRecord.champion_before` and `RoundRecord.champion_after`, the `champions/` store, the champion-update function, and the `verify` parameter sets (`set_index` 4 to 7) are removed. `SCORING_VERSION` is raised by one when code implements this contract (§12.7 V-7).
+- `MIN_R0` and `L0` still apply to the anchor of the round (§7.1).
+
+Tests: S7-i (no champion state), S7-j (wire fields optional and empty).
 
 ### 7.8 Constants (`crates/tera-scoring/src/constants.rs`; exp and pow only through `libm`; all `[A]` unless stated)
 
@@ -905,9 +890,6 @@ pub const THETA: f64 = 0.05;          // source
 pub const TOP_FRACTION: f64 = 0.15;   // source
 pub const GAMMA: f64 = 2.0;           // source
 pub const ETA: f64 = 0.2;             // source
-pub const TIER_WEIGHT: f64 = 1.0 / 3.0;
-pub const RATCHET_MIN_GAIN: f64 = 0.02;
-pub const PLATEAU_TASK_ROUNDS: u32 = 6;
 pub const MIN_R0: u64 = 5000;
 pub const STABILITY_TOL: f64 = 0.005;     // relative difference of two measured runs
 pub const W_FLOOR: f64 = 1e-3;
@@ -916,10 +898,10 @@ pub const MAX_COMPARE_ROWS: usize = 10_000;
 pub const CANDIDATE_BUDGET_S: u64 = 60;
 pub const MAX_CONCURRENT_SANDBOXES: usize = 2;
 pub const MAX_EVAL_PER_ROUND: usize = 16;
-pub const SCORING_VERSION: u64 = 1;       // equals the on-chain weights_version; bump rules: §12.7 V-7, V-8
+pub const SCORING_VERSION: u64 = 1;       // equals the on-chain weights_version; the implementation of §7.5–§7.7 raises it by one (§12.7 V-7, V-8)
 ```
 
-`MAX_NEW_INDEXES`, `X_THRESHOLD`, and `INDEX_RATIO_HARD` are the only source of truth for those limits; `OptimizeRequest.limits` merely echoes them.
+`TIER_WEIGHT`, `RATCHET_MIN_GAIN`, and `PLATEAU_TASK_ROUNDS` are removed (D29). `MAX_NEW_INDEXES`, `X_THRESHOLD`, and `INDEX_RATIO_HARD` are the only source of truth for those limits; `OptimizeRequest.limits` merely echoes them.
 
 ---
 
@@ -958,13 +940,13 @@ docker run -d --rm --name <id> --network=none --cpus=1 --memory=1g --memory-swap
 
 `max_parallel_workers_per_gather=0`, `jit=off`, `autovacuum=off`, `fsync=off`, `timezone=UTC`, `shared_buffers=256MB`, `work_mem=64MB`, `random_page_cost=1.1`, `effective_cache_size=768MB`, `temp_file_limit=1GB`, `lock_timeout=1s`, `idle_in_transaction_session_timeout=10s`, `track_io_timing=off`, `default_statistics_target=10000`. Statistics are computed at build time; at run time `ANALYZE` runs only for tables that receive an expression or partial index (§8.4 step 4). Evidence: §9.7.
 
-Roles: `builder` owns the tables and runs only validator-rendered `CREATE INDEX` and `ANALYZE`, with `statement_timeout=30s`. `reader` has `SELECT` only, no `CREATE`, no `TEMP`, `default_transaction_read_only=on`, and `statement_timeout = clamp(10 × baseline_wall_ms, 5000, 20000)` from the task lock. Miner SQL runs only as `reader`.
+Roles: `builder` owns the tables and runs only validator-rendered `CREATE INDEX` and `ANALYZE`, with `statement_timeout=30s`. `reader` has `SELECT` only, no `CREATE`, no `TEMP`, `default_transaction_read_only=on`, and `statement_timeout = clamp(10 × baseline_wall_ms, 5000, 20000)` from the round's anchor measurement (§8.4); during the anchor self-test, before `baseline_wall_ms` is known, the family lock's `statement_timeout_ms` is the cap. Miner SQL runs only as `reader`.
 
 ### 8.3 Parameter sets and binding
 
-- Sets are sampled from the task's `param_domains` (Appendix A) by a deterministic PRNG: **public** sets (2) from `PUBLIC_SEED` at `set_index` 0 and 1, **hidden** sets (4) from `RESULT_SEED` at `set_index` 0 to 3, **verify** sets (4) from the same `RESULT_SEED` at `set_index` 4 to 7. A draw whose anchor result has fewer than `min_result_rows` rows is replaced by the next draw of the same sequence.
-- **Generator (consensus-critical, D39).** `seed32 = BLAKE2b-256(tag ‖ seed32raw ‖ task_id ‖ set_index as u32 big-endian)` with `tag` = `pgfin/public/v1` or `pgfin/hidden/v1`; the SplitMix64 state is the first 8 bytes of `seed32`, big-endian; `below(n)` is rejection sampling on `x < 2^64 − (2^64 mod n)` and returns `x mod n`. No `rand` crate. A 16-byte chain seed (`RESULT_SEED`, `PUBLIC_SEED`, §3.1) becomes the 32-byte `seed32raw` through `BLAKE2b-256("pgfin/seed/v1" ‖ seed16)`. Draw order is the TOML order of `param_domains`: `int_range`, `choice` and `date_range` consume one draw, `date_window` two (start, then span), `text_template` one per slot in slot order. The reference is `tooling/prototypes/prng/prng_reference.py` and the frozen vectors are `tests/golden/prng_vectors.json`; CM-06 adds the seed-expansion rows and the `set_index` 4 to 7 rows with the same script before CM-08 records the scaffold commit.
-- Public sets are sent to miners (§5.3). Hidden and verify sets, `RESULT_SEED`, and `PUBLIC_SEED` never are.
+- Sets are sampled from the generated task's `param_domains` (§10.4) by a deterministic PRNG: **public** sets (2) from `PUBLIC_SEED` at `set_index` 0 and 1, **hidden** sets (4) from `RESULT_SEED` at `set_index` 0 to 3. There are no verify sets (the champion is removed, §7.7). A draw whose anchor result has fewer than `min_result_rows` rows is replaced by the next draw of the same sequence (test S1-i).
+- **Generator (consensus-critical, D39).** `seed32 = BLAKE2b-256(tag ‖ seed32raw ‖ task_id ‖ set_index as u32 big-endian)` with `tag` = `pgfin/public/v1` or `pgfin/hidden/v1`; the SplitMix64 state is the first 8 bytes of `seed32`, big-endian; `below(n)` is rejection sampling on `x < 2^64 − (2^64 mod n)` and returns `x mod n`. No `rand` crate. A 16-byte chain seed (`RESULT_SEED`, `PUBLIC_SEED`, §3.1) becomes the 32-byte `seed32raw` through `BLAKE2b-256("pgfin/seed/v1" ‖ seed16)`. Draw order is the TOML order of `param_domains`: `int_range`, `choice` and `date_range` consume one draw, `date_window` two (start, then span), `text_template` one per slot in slot order. The reference is `tooling/prototypes/prng/prng_reference.py` and the frozen vectors are `tests/golden/prng_vectors.json`; CM-06 adds the seed-expansion rows and the hidden `set_index` 0 to 3 rows with the same script before CM-08 records the scaffold commit.
+- Public sets are sent to miners (§5.3). Hidden sets, `RESULT_SEED`, and `PUBLIC_SEED` never are.
 - Binding: the validator parses the SQL with its `$n` placeholders and renders a typed literal for each parameter through the `pg_query` parse tree (`render_with_params`, §6.3). Strings are never concatenated.
 - Task registration requires that a table of all answers cannot fit in a solution (§8.5), so hard-coding every parameter value is not possible.
 
@@ -982,11 +964,13 @@ Memoisation: two candidates with the same `canonical_hash` and the same sorted i
 
 The per-candidate hard budget is `CANDIDATE_BUDGET_S = 60 s`; on expiry the container is killed and §8.7 decides the attribution. Wall time is recorded and never scored.
 
-**Anchor and champion.** At the start of the evaluation window: run steps 3 and 6 for the original query on the original schema in **two** fresh containers; `R` and `C` must agree within `STABILITY_TOL`, otherwise `SANDBOX_FAILURE` and the round is skipped (no weights). Their value must also match `lock.json` within `2 × STABILITY_TOL`, otherwise the validator refuses the round. The anchor's result rows for the same 8 `(database, set)` pairs are cached as `AnchorRows`. The champion is evaluated like a candidate.
+**Anchor.** At the start of the evaluation window: run steps 3 and 6 for the generated anchor query on the original schema in **two** fresh containers; `R` and `C` must agree within `STABILITY_TOL`, otherwise `SANDBOX_FAILURE` and the round is skipped (no weights). The anchor's `R`, `C`, and `L` are the values used by §7 for this round and are written into the round record; the image digest and `arch` must match the family lock (§8.8), otherwise the validator refuses the round. The anchor's result rows for the same 8 `(database, set)` pairs are cached as `AnchorRows`. A generated task has no pre-measured `R0`, `C0`, or `L0` in `lock.json`. There is no champion to evaluate.
 
 ### 8.5 Determinism, timeout, and task registration
 
-Task registration (`tera-finops lock-task <task_id>`) writes `crates/tera-tasks/lock.json` and fails unless, for the pinned image: `R0 ≥ MIN_R0`; the median plain-execution wall time of the anchor over 3 runs on 1 CPU is ≤ 2,000 ms (`baseline_wall_ms`); buffer totals agree within `STABILITY_TOL` over 3 runs; every table has ≤ 2,000,000 rows (the largest size on which full-sample statistics were observed, `[V]`, §9.7); the anchor returns between `min_result_rows` and `MAX_COMPARE_ROWS` rows for 200 sampled parameter sets; and `domain_size × average anchor result bytes ≥ 4 × max_sql_bytes`. The lock records `R0`, `C0`, `L0`, `baseline_wall_ms`, image digest, PostgreSQL version, and the `arch` (`uname -m`) it was measured on. A validator refuses to start when its architecture differs from the lock unless started with `--allow-arch-mismatch` (development only). Cross-architecture determinism is not yet shown (R-15).
+**Family lock (static, written by `tera-finops lock-task`) and round checks (per generated task).** `crates/tera-tasks/lock.json` holds one entry per family: `family`, `image_digest`, `postgres_version`, `arch` (`uname -m`), `statement_timeout_ms`, and, for `django`, the list of tenants with at least 20,050 rows. Writing the lock (`tera-finops lock-task`) fails unless, for the pinned image: every table has ≤ 2,000,000 rows (the largest size on which full-sample statistics were observed, `[V]`, §9.7); each of the ten `(template, inefficiency)` variants of §10.4 has `R0 ≥ MIN_R0`; its median plain-execution wall time over 3 runs on 1 CPU is ≤ 2,000 ms (`baseline_wall_ms`); its buffer totals agree within `STABILITY_TOL` over 3 runs; its anchor returns between `min_result_rows` and `MAX_COMPARE_ROWS` rows for 200 sampled parameter sets; and `domain_size × average anchor result bytes ≥ 4 × max_sql_bytes`. Checking every variant at lock time means no accepted draw can pass the probe and then fail the §8.4 self-test on `R0`, wall time, or stability. A validator refuses to start when its architecture differs from the lock unless started with `--allow-arch-mismatch` (development only). Cross-architecture determinism is not yet shown (R-15).
+
+Each round's generated task must pass the draw probe of §10.4 before miners are queried: the anchor of the accepted draw returns between `min_result_rows` and `MAX_COMPARE_ROWS` rows on both public parameter sets and `domain_size × average anchor result bytes ≥ 4 × max_sql_bytes` (with the exact deterministic values listed in §10.4). After the deadline the anchor self-test of §8.4 checks `R0 ≥ MIN_R0`, stability within `STABILITY_TOL`, and the wall-time limit; a failure there is `SANDBOX_FAILURE` and the round is skipped without weights.
 
 Wall-clock dependence, stated plainly: `statement_timeout` is time-based, so a candidate within about 2× of the timeout could pass on one validator and fail on another. `statement_timeout` is a runaway backstop at 10× the anchor's wall time (minimum 5 s); correct solutions normally run faster than the anchor, so borderline cases are rare. `UNSTABLE_MEASUREMENT` and `EXEC_TIMEOUT` are the only wall-time-dependent outcomes.
 
@@ -999,13 +983,13 @@ Wall-clock dependence, stated plainly: `statement_timeout` is time-based, so a c
 
 - A failure **before the first miner-supplied statement runs** (container start, image missing, daemon error, full disk, anchor self-test mismatch) → `SANDBOX_FAILURE`: retried at most 2 times per candidate, then the candidate is skipped without a score.
 - A failure **while a miner statement runs**: timeout → `EXEC_TIMEOUT`; SQL error, a killed backend, or container exit 137 (OOM) → `EXEC_ERROR`. These are miner faults and are not retried.
-- If more than 25 % of a round's candidates end in `SANDBOX_FAILURE`, the round is void: no champion change, no EMA update, no weights.
+- If more than 25 % of a round's candidates end in `SANDBOX_FAILURE`, the round is void: no EMA update, no weights. A round whose draw probe refuses all `MAX_TASK_DRAWS = 4` draws is also void and logs `TASK_GENERATION_FAILED` (§10.4).
 
 ---
 
 ### 8.8 Image families, lock file, and release order
 
-**Families.** One image per dataset family: `tpch` (`tpch_q09_profit_measure`, `tpch_q18_large_volume`), `job` (`job_17a_multi_join`), `audit` (`oss_supabase_audit_filter`), `django` (`oss_django_orm_pagination`). `PGFIN_SANDBOX_IMAGE` is not one value: each task's entry in `crates/tera-tasks/lock.json` names its `family`, the image digest, `arch`, `R0`, `C0` and `L0`. The validator resolves the image from the task lock and refuses to start when the pulled digest or `arch` differs (R-15, R-26).
+**Families.** One image per dataset family: `tpch` (templates `tpch_q09_profit_measure`, `tpch_q18_large_volume`), `job` (`job_17a_multi_join`), `audit` (`oss_supabase_audit_filter`), `django` (`oss_django_orm_pagination`). `PGFIN_SANDBOX_IMAGE` is not one value: each family's entry in `crates/tera-tasks/lock.json` names its `family`, the image digest, `arch`, and `statement_timeout_ms`; the validator resolves the image from the family lock and refuses to start when the pulled digest or `arch` differs (R-15, R-26). `R0`, `C0`, and `L0` are measured per round for the generated anchor (§8.4, §10.4).
 
 **Order (nothing is built after a release).**
 
@@ -1083,33 +1067,87 @@ Consequences: planner cost `C` is not deterministic unless `ANALYZE` reads the w
 
 ---
 
-## 10. Benchmark tasks (5)
+## 10. Benchmark tasks (four families, generated every round)
 
-Each task has a TOML file under `crates/tera-tasks/specs/` and an entry in `crates/tera-tasks/lock.json`. Full definitions (schema, baseline query, parameter domains, row counts, allowed functions, generators) are in Appendix A. Scripts that build the datasets and run the benchmarks live in `benchmarks/` and `deploy/datasets/`.
+Each round runs one task generated by §10.4 from `PUBLIC_SEED` over one of the four fixed dataset images. The schemas, data, and reference templates are in Appendix A. Scripts that build the datasets and run the benchmarks live in `benchmarks/` and `deploy/datasets/`.
 
-| ID | Tier | Dataset | Baseline shape | Optimisation room | Source-doc target (documentation only) |
-| --- | --- | --- | --- | --- | --- |
-| `tpch_q09_profit_measure` | analytical | TPC-H-derived, SF 0.1 | 6-table join, `LIKE`, large group | join order, predicate pushdown, CTE, trigram or composite index | −50…80 % |
-| `tpch_q18_large_volume` | analytical | TPC-H-derived, SF 0.1 | `IN` subquery with `GROUP BY … HAVING` on lineitem | semi-join or pre-aggregation, covering composite index | −60…85 % |
-| `job_17a_multi_join` | join_order | synthetic JOB-like schema | 7 tables, skewed cardinalities | CTE materialisation, restructured joins, selective partial index | −55…85 % |
-| `oss_supabase_audit_filter` | index_tuning | Supabase-style audit log, 1.5M rows | non-SARGable date cast, JSONB filters, three scalar subqueries | SARGable range, single-pass `FILTER` aggregation, GIN or partial B-tree | −75…95 % |
-| `oss_django_orm_pagination` | index_tuning | Django-style multi-tenant transactions, 1.5M rows | correlated subquery plus deep `OFFSET` | pre-aggregated CTE with join, composite index `(tenant_id, created_at, id)` | −70…90 % |
+| Family | Dataset image / data | Tables | Reference templates | Optimisation room |
+| --- | --- | --- | --- | --- |
+| `tpch` | TPC-H-derived, SF 0.1 (deterministic SQL stand-in with the same row counts) | `nation, region, part, supplier, partsupp, customer, orders, lineitem` | A.1 `tpch_q09_profit_measure`, A.2 `tpch_q18_large_volume` | join order, predicate pushdown, CTE, trigram or composite index, semi-join or pre-aggregation |
+| `job` | synthetic JOB-like schema, 7 tables | `title, name, keyword, company_name, cast_info, movie_keyword, movie_companies` | A.3 `job_17a_multi_join` | CTE materialisation, restructured joins, selective partial or composite index |
+| `audit` | Supabase-style audit log, 1.5M rows | `audit_log_entries` | A.4 `oss_supabase_audit_filter` | SARGable range, single-pass `FILTER` aggregation, GIN or partial B-tree |
+| `django` | Django-style multi-tenant transactions, 1.5M rows | `app_txn` | A.5 `oss_django_orm_pagination` | pre-aggregated CTE with join, composite index `(tenant_id, created_at, id)` |
 
-A keyset rewrite is not possible for the pagination task: the parameter signature is fixed (§6.3 rule 6) and a keyset cursor needs a new parameter. The "source-doc target" figures are never used in scoring.
+A keyset rewrite is not possible for the pagination task: the parameter signature is fixed (§6.3 rule 6) and a keyset cursor needs a new parameter. The "source-doc target" figures are not used in scoring.
 
 ### 10.1 Dataset provenance and licensing
 
-- TPC-H data is generated locally with the TPC tools under their licence and labelled "derived from TPC-H; not comparable to published results" `[R]`. Whether a published image that contains generated TPC-H data is permitted by the TPC licence is `[U]`; if not, TPC-H tasks use a locally built image and each validator's anchor self-test (§8.4) checks it against `lock.json`.
+- TPC-H data is generated locally with the TPC tools under their licence and labelled "derived from TPC-H; not comparable to published results" `[R]`. Whether a published image that contains generated TPC-H data is permitted by the TPC licence is `[U]`; if not, TPC-H tasks use a locally built image and the family lock pins that image digest (§8.8).
 - IMDb data (the real JOB dataset) is released for non-commercial use `[D]` and is 3.6 GB as CSV `[D]`. The MVP does not use it. `job_17a_multi_join` runs on a synthetic schema with the same table names and skew (Appendix A) and is labelled "JOB-like" in the README and the portal. A foreign-key-closed IMDb subset is stretch work.
 - Code is Apache-2.0. Generated datasets are not committed to the repository.
 
-### 10.2 Limits of five static tasks
+### 10.2 What can still be memorised
 
-Miners can precompute rewrites for five known tasks offline, and TPC-H Q9/Q18 are public. Defences in the MVP, each of which only raises the cost: hidden parameter sets from a seed unavailable before the deadline (§3.1), a second dataset instance (§8.1), the `VALUES` and SQL-size limits plus the lookup-table rule (§6.3, §8.5), measurement over three parameter sets (§8.4), and the champion copy rule (§7.7). Real structural memorisation (a miner that ships the known best rewrite of Q18) is **not** prevented and is acceptable as a first-mover advantage; a generator of held-out private tasks is Phase 1.5 work (R-07).
+- **Answers cannot be memorised.** The family, template, inefficiency, task id, public parameter values, and hidden parameter values change every round (§10.4, §3.1). A solution that hard-codes the values or the row set of one round fails on the next round with `RESULT_MISMATCH`.
+- **Rewrite patterns can be memorised.** A miner can learn how to remove a date cast, how to make a `LIKE` predicate SARGable, how to replace a correlated subquery with a pre-aggregated CTE, and which composite index helps. That knowledge is the skill being rewarded and cannot be turned into an answer without the round's `PUBLIC_SEED` and `RESULT_SEED`. The catalogs of families, templates, domains, and inefficiencies are public on purpose.
+- **What stays** as defences, each raising the cost: hidden parameter sets from a finalized block hash available only after the deadline (§3.1), a second dataset instance (§8.1), the `VALUES` and SQL-size limits plus the lookup-table rule (§6.3, §8.5), measurement over three parameter sets (§8.4), and the deterministic dedup lottery (§7.5). Residual risk R-07 is now pattern transfer, not a known answer.
 
 ### 10.3 Mutation
 
-Per round, public and hidden parameter sets are sampled from each task's domains (§8.3); the dataset content does not change between rounds. A solution that bakes in the literals of round N fails in round N+1 because the sampled values differ (test S1-c).
+Per round, the generated task comes from `PUBLIC_SEED` (§10.4) and public and hidden parameter sets are sampled from its domains (§8.3); the dataset content does not change between rounds. A solution that bakes in the literals of round N fails in round N+1 because the generated task and the sampled values differ (tests S1-c and S7-m).
+
+### 10.4 Generated tasks
+
+**Contract.** Every round runs one generated task. `generate_task(public_seed: &[u8; 16], draw_index: u32) -> TaskSpec` is a pure function in `crates/tera-tasks`: no clock, no file system, no network, and no database access. The same inputs give a byte-identical `TaskSpec` on every platform, and every validator derives the same task from the same `PUBLIC_SEED` (§3.1). This section is the contract the implementation must follow; the Rust code is a later task.
+
+**Seed and draw order.** The generator uses the same PRNG family as §8.3:
+
+```text
+seed32raw = BLAKE2b-256("pgfin/seed/v1" ‖ public_seed)
+seed32    = BLAKE2b-256("pgfin/task/v1" ‖ seed32raw ‖ draw_index as u32 big-endian)
+rng       = SplitMix64(first 8 bytes of seed32, big-endian)
+below(n)  = rejection sampling on x < 2^64 − (2^64 mod n), returns x mod n
+```
+
+The draws, in this exact order:
+
+1. `family = FAMILY_ORDER[below(4)]`, with `FAMILY_ORDER = ["tpch", "job", "audit", "django"]`.
+2. `template = FAMILY_TEMPLATES[family][below(len)]` (the templates of the table below).
+3. `inefficiency = template.inefficiencies[below(len)]`.
+
+The template fixes the tables and joins, the filters, the aggregate, the order, the parameter domains, and the result contract; the chosen inefficiency is then injected into the anchor query on purpose. Where the reference anchor of Appendix A already carries a matching inefficiency (`date_cast` for `oss_supabase_audit_filter`, `correlated_subquery` for `oss_django_orm_pagination`), the draw keeps that one instead of adding a second. The function therefore determines every listed output of the `TaskSpec` — family, tables and joins, filters, aggregate, order, parameter domains, and exactly one injected inefficiency on top of the reference template — and materialises the chosen ones in `query` and `template_id`. `task_id = "gen_" + family + "_" + lowercase_hex(first 8 bytes of seed32)`.
+
+**Task families and templates (fixed catalogs).**
+
+| Template (`template_id`) | Family | Tables and joins | Filters and parameter domains | Aggregate | Order and result contract | Inefficiencies (one draw) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tpch_q09_profit_measure` | `tpch` | `part`, `supplier`, `lineitem`, `partsupp`, `orders`, `nation`; join predicates exactly Appendix A.1 | `p_name LIKE $1`; `$1 text` `text_template` `'%' \|\| word \|\| '%'` over the 92 colour words | `SUM(l_extendedprice * (1 - l_discount) - ps_supplycost * l_quantity)`; `GROUP BY nation, o_year` | `ORDER BY nation, o_year DESC`; `ordered`; columns `text, int, numeric(2)`; `min_result_rows = 100`; allowed functions `sum, extract` | `lower_part_name`: `p_name LIKE $1` becomes `lower(p_name) LIKE lower($1)`; `redundant_distinct`: the grouped `SELECT` becomes `SELECT DISTINCT` |
+| `tpch_q18_large_volume` | `tpch` | `customer`, `orders`, `lineitem` with `o_orderkey IN (SELECT l_orderkey FROM lineitem GROUP BY l_orderkey HAVING SUM(l_quantity) > $1)`; joins exactly Appendix A.2 | `$1 numeric` `int_range` 150–170; `$2 date` `date_range` 1992-01-01 – 1994-12-31 | `SUM(l_quantity)`; `GROUP BY c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice` | `ORDER BY o_totalprice DESC, o_orderdate, o_orderkey LIMIT 100`; `ordered`; columns `text, int, int, date, numeric, numeric`; `min_result_rows = 10`; allowed functions `sum` | `date_text_cast`: `o_orderdate >= $2` becomes `CAST(o_orderdate AS text) >= CAST($2 AS text)`; `redundant_distinct`: the grouped `SELECT` becomes `SELECT DISTINCT` |
+| `job_17a_multi_join` | `job` | The 7 tables of Appendix A.3 (`title`, `name`, `keyword`, `company_name`, `cast_info`, `movie_keyword`, `movie_companies`) and its join predicates | `cn.country_code = $1` (`choice`: `[us]`, `[gb]`, `[fr]`, `[de]`, `[jp]`); `k.keyword = $2` (`choice`: `character-name-in-title`, `kw2` … `kw200`); `n.name LIKE $3` (`choice`: `A%` … `Z%`) | `MIN(n.name) AS member_name, MIN(t.title) AS movie_title` | no `ORDER BY`; `any`; columns `text, text`; `min_result_rows = 1` with both cells non-NULL; allowed functions `min` | `lower_name_like`: `n.name LIKE $3` becomes `lower(n.name) LIKE lower($3)`; `redundant_exists`: append `AND EXISTS (SELECT 1 FROM title t2 WHERE t2.id = t.id)` |
+| `oss_supabase_audit_filter` | `audit` | `audit_log_entries`; the three scalar subqueries of Appendix A.4 | `$1+$2` `date_window` with `start 2026-01-01 … 2026-11-30`, `span 7 … 60`; anchor predicates `created_at::date >= $1 AND created_at::date < $2` | `count(*)` logins, `count(*)` logouts, `count(DISTINCT payload->>'actor_id')` actors | no `ORDER BY`; `any`; columns `int, int, int`; `min_result_rows = 1` with `logins > 0`; allowed functions `count` | `date_cast`: the anchor keeps `created_at::date >= $1 AND created_at::date < $2` (remove the cast to get a range on `created_at`); `lower_action`: `payload->>'action' = 'login'` and `= 'logout'` become `lower(payload->>'action') = ...` |
+| `oss_django_orm_pagination` | `django` | `app_txn t` with the correlated subquery over `app_txn t2` of Appendix A.5 | `t.tenant_id = $1` (`choice`: the tenants of `lock.json` with at least 20,050 rows); `$2 int8` `int_range` 0–1,000 step 50 | `SELECT t.id, t.created_at, t.amount, (SELECT count(*) FROM app_txn t2 WHERE t2.tenant_id = t.tenant_id AND t2.customer_id = t.customer_id AND t2.created_at <= t.created_at) AS customer_seq` | `ORDER BY t.created_at DESC, t.id DESC OFFSET $2 LIMIT 50`; `ordered`; columns `int, timestamp, numeric, int`; `min_result_rows = 50`; allowed functions `count` | `correlated_subquery`: the correlated `count(*)` subquery (replace by a pre-aggregated CTE or a window); `tenant_text_cast`: `t.tenant_id = $1` becomes `CAST(t.tenant_id AS text) = CAST($1 AS text)` |
+
+**The TaskSpec the generator returns.** `task_id`, `family`, `draw_index`, `dataset_id` (the pinned image reference of the family, §8.8), `ddl` (the family schema of Appendix A), `query` (the anchor SQL with the chosen inefficiency), `param_specs`, `param_domains`, `result_order`, `columns`, `min_result_rows`, `statement_timeout_ms` (from the family lock, §8.8), `allowed_functions`, `template_id`, and `inefficiency`. `R0`, `C0`, and `L0` are measured for the generated anchor every round (§8.4) and are not pre-locked per task.
+
+**Dataset images and fixed data.** There are exactly four dataset images, one per family: `tpch`, `job`, `audit`, and `django`. The image digest, the schema, the row counts, and the two databases `main` and `alt` do not change between rounds. Generating a new task never rebuilds, reloads, or mutates a dataset; the data is byte-identical for every draw and every round. Only the query, its parameter domains, and the sampled parameter values change.
+
+**Refused draws and the next draw.**
+
+- At round start, before any miner is queried, the validator starts at `draw_index = 0` and takes the first accepted draw.
+- A draw is **refused** when, on the family image, database `main`, with the two public parameter sets derived from `PUBLIC_SEED` (§8.3), any of these holds:
+  1. the anchor SQL does not parse or fails `check_query` with the template's `allowed_functions`;
+  2. the anchor result has fewer than `min_result_rows` rows or more than `MAX_COMPARE_ROWS = 10,000` rows on either public set;
+  3. a required value is absent on either public set: for `job_17a_multi_join` either output cell is NULL, and for `oss_supabase_audit_filter` `logins = 0`;
+  4. `domain_size × average anchor result bytes < 4 × max_sql_bytes`. `domain_size` is the product of the parameter domain sizes: for `choice` the list length, for `int_range` `floor((max − min) / step) + 1`, for `date_range` the inclusive number of days, for `date_window` `(start_max − start_min + 1) × (span_max − span_min + 1)`, and for `text_template` the product of the slot list lengths. `average anchor result bytes` is the mean over the two public results of the octet length of the rows rendered by `psql -X -A --csv -t` (the same text cells `results_equal` compares).
+- Only these deterministic values decide a refusal: the parse result, exact integer row counts, NULL or not, `logins`, a static domain size, and exact result bytes. The rule never uses wall time, planner choice, buffer counts, or any random state. Two validators with the same image and the same `PUBLIC_SEED` accept or refuse the same draw.
+- A SQL error or a timeout during the probe is **not** a refused draw: it is `SANDBOX_FAILURE` and the round is void (§8.7).
+- **Next draw:** increment `draw_index` by 1 and call `generate_task(PUBLIC_SEED, draw_index)` again, with no other state. The accepted `draw_index` is part of `task_id` and is written in the round record (§6.1).
+- `MAX_TASK_DRAWS = 4`. If all four draws are refused, the round is void: log `TASK_GENERATION_FAILED`, skip the EMA update, and submit no weights. Every validator decides the same.
+- **Time budget.** One probe runs one container and two anchor queries. With the container start limit of 10 s (§8.4) and the 20 s query cap of the reader role (§8.2), the worst case is `4 × (10 + 2 × 20) = 200 s`, inside the `COLLECT_BLOCKS = 50` blocks ≈ 600 s collection window of §3.2, leaving at least 400 s for miners to answer. The probe finishes before the miner queries begin.
+
+**What can still be memorised.** A miner can memorise rewrite patterns: removing a date cast, making a `LIKE` predicate SARGable, replacing a correlated subquery with a pre-aggregated CTE, and choosing a covering composite index. It cannot memorise answers: the family, template, inefficiency, task id, public parameter values, and hidden parameter values change every round, while the data stays fixed. The catalogs of families, templates, domains, and inefficiencies are public on purpose. A solution that bakes in one round's literals fails the next round with `RESULT_MISMATCH`; a general rewrite pattern that removes an inefficiency scores whenever its template is drawn.
+
+**Tests.** S7-a to S7-m in §11.1: purity (S7-a), four pinned families and fixed data (S7-b), complete components and guard pass (S7-c), inefficiency equivalence (S7-d), next draw (S7-e), deterministic refusal values (S7-f), 200 s budget inside the collection window (S7-g), void round after four refusals (S7-h), no champion copy filter (S7-i), optional empty `champion` wire fields (S7-j), single ranking and golden (S7-k), single EMA per hotkey (S7-l), and memorised answers failing next round (S7-m).
 
 ---
 
@@ -1121,7 +1159,7 @@ Per round, public and hidden parameter sets are sampled from each task's domains
 
 **Pending tests.** A not-yet-implemented feature is covered by a test that is registered in `tests/pending.toml` (§12.3). The macro `spec_test!(name, task = "T-nn", { body })` makes a listed test **pass only if its body panics** (the stub functions use `todo!()`), and an unlisted test run its body normally.
 
-### 11.1 `crates/tera-spec-tests/tests/adversarial_sim.rs` — 6 mandatory scenarios (51 test cases)
+### 11.1 `crates/tera-spec-tests/tests/adversarial_sim.rs` — 7 mandatory scenarios (64 test cases)
 
 | ID | Scenario | Test | Assertion | Level |
 | --- | --- | --- | --- | --- |
@@ -1146,11 +1184,11 @@ Per round, public and hidden parameter sets are sampled from each task's domains
 | S3-d | | `s3_genuinely_different_rewrite_not_clustered` | every `must_differ` list hashes to pairwise different values; `known_limits` pairs hash differently | unit |
 | S3-e | | `s3_second_in_cluster_gets_tenth_over_rank` | three identical entries with `I=0.6` → `E = 0.6, 0.03, 0.02` | unit |
 | S3-f | | `s3_order_is_deterministic_across_validators` | shuffled input order, same `RESULT_SEED` → identical `D` | unit |
-| S3-g | | `s3_champion_copy_gets_zero_unless_plateau` | a copy of the champion → `D=0`; with `rounds_unchanged ≥ 6` → normal `D` | unit |
+| S3-g | | `s3_no_champion_copy_filter` | `dedup` takes no champion and no plateau flag; an entry equal to the previous round's best solution is clustered and ranked like any other | unit |
 | S4-a | Sybil | `s4_ten_identical_hotkeys_total_bounded` | total `D` ≤ 1.20 (exact 1.192897) | unit |
 | S4-b | | `s4_ten_cosmetic_variants_collapse_to_one_cluster` | 10 hotkeys with cosmetic variants → one cluster | unit |
 | S4-c | | `s4_same_coldkey_hotkeys_grouped` | 10 hotkeys, one coldkey, different solutions → one cluster | unit |
-| S4-d | | `s4_top_k_limits_nonzero_weights_per_round` | `n=56 → K=9`, `n=20 → K=3`; at most `K` non-zero `w` per round | unit |
+| S4-d | | `s4_top_k_limits_nonzero_weights_per_round` | `n=56 → K=9`, `n=20 → K=3`; at most `K` non-zero `w` per round in the single ranking | unit |
 | S4-e | | `s4_independent_operators_not_collapsed` | different coldkeys, different solutions → separate clusters | unit |
 | S4-f | | `s4_bridging_coldkey_merges_clusters_documented_limit` | one coldkey owning an entry in each of two clusters merges them (documents R-13) | unit |
 | S4-g | | `s4_gate_zero_entries_excluded_from_clusters` | `G=0` entries neither join clusters nor take ranks | unit |
@@ -1170,18 +1208,31 @@ Per round, public and hidden parameter sets are sampled from each task's domains
 | S6-a | Weight-copying validator | `s6_weight_setter_uses_setweights_through_sidecar` | `submit` calls `Sidecar::set_weights` only; no code path calls the SDK's convenience `set_weights`, `commit_weights`, or `reveal_weights` | unit (`FakeSidecar`) |
 | S6-b | | `s6_refuses_start_when_commit_reveal_disabled` | network `test` and flag false → `assert_ready` fails; network `local` does not | unit |
 | S6-c | | `s6_version_key_is_scoring_version` | the call carries `version_key = SCORING_VERSION`; the network is fixed at sidecar start | unit |
-| S6-d | | `s6_copier_loses_when_rankings_shift` | simulation: 5 honest validators with equal stake and 1 copier that submits the previous round's weights; the champion changes with probability 0.5 per round over 20 rounds; mean agreement(honest) − mean agreement(copier) ≥ 0.15 (`[A]`) | unit |
-| S6-e | | `s6_static_ranking_copier_matches_honest_documented_limit` | with probability 0 (frozen ranking) the difference is ≤ 0.01: copying works when nothing changes | unit |
+| S6-d | | `s6_copier_loses_when_rankings_shift` | simulation: 5 honest validators with equal stake and 1 copier that submits the previous round's weights; the generated task changes every round and the ranking shifts over 20 rounds; mean agreement(honest) − mean agreement(copier) ≥ 0.15 (`[A]`) | unit |
+| S6-e | | `s6_static_ranking_copier_matches_honest_documented_limit` | with the ranking frozen the difference is ≤ 0.01: copying works when nothing changes | unit |
 | S6-f | | `s6_live_commit_reveal_flag_enabled` | `btcli sudo get … commit_reveal_weights_enabled` is true on the testnet subnet | live |
-| S6-g | | `s6_ema_keyed_by_hotkey_and_reset_on_uid_recycle` | a new hotkey on a recycled UID starts at 0; idle tiers are not decayed | unit |
-| S6-h | | `s6_empty_round_does_not_submit` | no eligible miner in any tier → no `set_weights` call | unit |
+| S6-g | | `s6_ema_keyed_by_hotkey_and_reset_on_uid_recycle` | a new hotkey on a recycled UID starts at 0; untouched hotkeys are not decayed | unit |
+| S6-h | | `s6_empty_round_does_not_submit` | no eligible miner → no `set_weights` call | unit |
 | S6-i | | `s6_scoring_uses_libm_only` | `crates/tera-scoring/src` contains no call to `f64::exp`, `powf`, `powi`, `ln`; the golden values match to the `tolerance` of `tests/golden/scoring_golden.json` (1e-6) | unit |
+| S7-a | Generated task | `s7_generator_is_pure_function_of_public_seed_and_draw_index` | same `(PUBLIC_SEED, draw_index)` → byte-identical `TaskSpec` (query, param_domains, template_id, inefficiency, task_id); `generate_task` calls no clock, file system, network, or database | unit |
+| S7-b | | `s7_generator_uses_four_pinned_families` | family ∈ `{tpch, job, audit, django}`, each with its pinned image digest; two rounds that draw the same family use the same `dataset_id` and the same rows (the data does not change between rounds) | unit |
+| S7-c | | `s7_template_names_every_component` | every generated task has non-empty tables and joins, filters, aggregate, order or result contract, param_domains, and exactly one injected inefficiency on top of the reference template; the baseline parses and passes `check_query` with its allowed functions | unit |
+| S7-d | | `s7_inefficiency_is_in_the_anchor_and_removal_is_equivalent` | the chosen inefficiency is present in the anchor SQL; removing it returns the same normalised rows on both public sets and both dataset instances | unit, integration |
+| S7-e | | `s7_refused_draw_takes_the_next_draw` | a probe that refuses draw 0 (for example 0 rows) and accepts draw 1 makes every validator run draws 0 and 1 in order and use draw 1; `RoundRecord.draw_index = 1` | unit |
+| S7-f | | `s7_draw_refusal_uses_only_deterministic_values` | only the parse check, row count, NULL/required-value checks, static domain size, and exact result bytes decide a refusal; two validators accept or refuse the same draw; a SQL error or timeout is `SANDBOX_FAILURE`, not a refusal | unit |
+| S7-g | | `s7_draw_probe_fits_collection_window` | worst case `MAX_TASK_DRAWS = 4` × (10 s container + 2 × 20 s query) = 200 s < `COLLECT_BLOCKS × 12 s = 600 s`; the probe finishes before the miner queries | unit |
+| S7-h | | `s7_all_draws_refused_voids_round` | 4 refused draws → the round logs `TASK_GENERATION_FAILED`, skips the EMA update, and calls no `set_weights`; every validator decides the same | unit |
+| S7-i | | `s7_champion_copy_rule_removed` | no champion state is stored or read; `dedup` takes only `(entries, result_seed)`; an entry equal to the previous round's best solution gets the normal cluster rank | unit |
+| S7-j | | `s7_champion_wire_fields_stay_optional_and_empty` | `OptimizeRequest` deserialises with `champion` omitted and with `champion: null`; every request the validator sends has `champion: None` and `champion_buffers: None`; `schema_version` stays `"1"` | unit |
+| S7-k | | `s7_single_ranking_top_fraction` | one ranking: `K = max(1, ceil(0.15·n))`, `θ = 0.05`, golden `[0.776194, 0.205987, 0.017819]` with `n=20`; at most `K` non-zero `w`; no tier key exists | unit |
+| S7-l | | `s7_single_ema_per_hotkey` | one `W[hotkey]` map, `η = 0.2`; a new hotkey on a recycled UID starts at 0; untouched hotkeys are unchanged; no tier state exists | unit |
+| S7-m | | `s7_memorised_answer_fails_on_next_round` | two `PUBLIC_SEED`s of the same family give different `task_id` and query; a round-N solution with round-N literals fails round N+1 with `RESULT_MISMATCH`; a rewrite pattern (removing the anchor's inefficiency) still scores in a later round of that template | unit |
 
 The agreement proxy in S6-d/e is `1 − ½·L1(weight vector, median of the honest vectors)`. It is a stand-in, **not** Yuma consensus, so these two tests check that our scoring produces rank churn, not that on-chain copy protection works (S6-a/b/c and S6-f cover the real defence).
 
 ### 11.2 `crates/tera-spec-tests/tests/scoring_formula.rs`
 
-Golden rows A–G of §7.3 read from `tests/golden/scoring_golden.json` (tolerance 1e-6, ungated and gated columns); boundaries `R=R0`, `R>R0`, `C>C0`, `ratio` exactly 0.25 and 1.0, `L/L0` exactly 3; invalid anchors (`R0 < MIN_R0`, `C0 ≤ 0`, NaN, negative) return an error; `proptest` properties (§7.3); `dedup` order determinism, champion copies, and cluster closure; `tier_weights` sums to 1, at most `K` non-zero, θ filter, golden `[0.776194, 0.205987, 0.017819]` with `n=20`; `ema_update` fixed point, `η` edge cases, untouched hotkeys unchanged; `weight_vector` honours `W_FLOOR`, `MAX_WEIGHT_ENTRIES`, and `min_allowed_weights`; `next_champion` (gain below 2 % keeps the champion, equal gain keeps, regression ignored, verify-set failure rejects); monotonicity of `X` and `P`; `scoring_version_matches_golden` (`SCORING_VERSION` equals `scoring_version` in the golden file, so a scoring change must go through the unlock path of §12.2 and the rules V-7 and V-8 of §12.7).
+Golden rows A–G of §7.3 read from `tests/golden/scoring_golden.json` (tolerance 1e-6, ungated and gated columns); boundaries `R=R0`, `R>R0`, `C>C0`, `ratio` exactly 0.25 and 1.0, `L/L0` exactly 3; invalid anchors (`R0 < MIN_R0`, `C0 ≤ 0`, NaN, negative) return an error; `proptest` properties (§7.3); `dedup` order determinism and cluster closure, with no champion input; `round_weights` sums to 1, at most `K` non-zero, θ filter, golden `[0.776194, 0.205987, 0.017819]` with `n=20`; `ema_update` fixed point, `η` edge cases, untouched hotkeys unchanged; `weight_vector` honours `W_FLOOR`, `MAX_WEIGHT_ENTRIES`, and `min_allowed_weights`; monotonicity of `X` and `P`; `scoring_version_matches_golden` (`SCORING_VERSION` equals `scoring_version` in the golden file, so a scoring change must go through the unlock path of §12.2 and the rules V-7 and V-8 of §12.7).
 
 ### 11.3 `crates/tera-spec-tests/tests/no_legacy.rs`
 
@@ -1199,7 +1250,7 @@ Scans `crates/**/*.rs`, `sidecar/src/**/*.py`, `deploy/**`, `Dockerfile`, `.gith
 | `tera-core` unit tests | wire types reject unknown fields; error envelope; check order of §5.1; `SCHEMA_VERSION_UNSUPPORTED` pre-check; schema generation is stable (`xtask gen-schema --check`) | CM-03 |
 | `tera-sql` unit tests | rules of §6.3 including the method × opclass × type matrix; corpus and index cases | CM-12 |
 | `tera-sql` unit tests | canonical-hash vectors, anonymizer cases (`anonymizer_cases.json`), `test_anonymizer_masks_json_operator_keys`, `test_stats_export_contains_no_source_values` (stretch) | CM-13, CM-17 |
-| `tera-tasks` unit tests | lock generator rules of §8.5 on the toy dataset | CM-14 |
+| `tera-tasks` unit tests | `generate_task` purity, draw order, family templates, draw refusal, and lock rules of §8.5/§10.4 on the toy dataset | CM-14 |
 | `tera-validator` unit tests | the order of §8.4 with `FakeSandbox`, memoisation, budget expiry | CM-16 |
 | `tera-sandbox` integration tests | image start, two-container equality, no leakage between containers, `executor_parity` | CM-15 |
 | `tera-validator` tests | a full round with fakes, void-round rule, `MAX_EVAL_PER_ROUND` ordering | CM-20 |
@@ -1261,21 +1312,21 @@ Rules: every change enters through a pull request that is squash-merged; the PR 
 | CM-03 | `feat(core): wire types, error codes, constants, schemas, stub crates` | `tera-core` tests, `gen-schema --check` |
 | CM-04 | `feat(sidecar): five-command sidecar, Rust client, FakeSidecar` | `sidecar/tests`, S5-l |
 | CM-05 | `feat(skeleton): echo miner, minimal validator round, weights on testnet` | live checks, S6-f; release **v0.1.0** |
-| CM-06 | `test(adversarial): six scenarios, fakes (pending)` | — |
-| CM-07 | `test(scoring): formula, dedup, tiering, champion (pending)` | — |
+| CM-06 | `test(adversarial): seven scenarios, fakes (pending)` | — |
+| CM-07 | `test(scoring): formula, dedup, top fraction, EMA (pending)` | — |
 | CM-08 | `test: corpus, hash, anonymizer, legacy guard, rest (pending); record scaffold commit` | `no_legacy` |
 | CM-09 | `feat(scoring): gate, penalties, raw score` | S2-b/c/d/f, S6-i, formula goldens |
-| CM-10 | `feat(scoring): dedup with champion copies and clusters` | S3-e/f/g, S4-a/c/e/f/g |
-| CM-11 | `feat(scoring): tiering, hotkey-keyed EMA, weight vector, champion update` | S4-d, S6-d/e/g/h; release **v0.2.0** with CM-12 |
+| CM-10 | `feat(scoring): dedup with clusters` | S3-e/f/g, S4-a/c/e/f/g |
+| CM-11 | `feat(scoring): top fraction, hotkey-keyed EMA, weight vector` | S4-d, S6-d/e/g/h, S7-k/l; release **v0.2.0** with CM-12 |
 | CM-12 | `feat(sql): pg_query guard, index rules, renderer` | S5-a/a2/b, S2-a/e, S1-g |
 | CM-13 | `feat(sql): canonical hash and plan-shape hash` | S3-a/b/c/d, S4-b |
-| CM-14 | `feat(tasks): specs, parameter sampling, lock generator` | S1-c/d/e/f/i, `lock` tests |
+| CM-14 | `feat(tasks): family templates, task generator, parameter sampling, lock` | S1-c/d/e/f/i, S7-a to S7-j, `lock` tests |
 | CM-15 | `feat(sandbox): image recipe, container runner, executors, measurement` | S5-c/d/e/f/k, parity |
 | CM-16 | `feat(validator): evaluator pipeline and equivalence` | S1-a/b/h, evaluator tests |
 | CM-17 | `feat(sql): anonymizer and tera-finops CLI` | anonymizer cases (stats export stays stretch) |
 | CM-18 | `feat(sql): maintainability gate` | gate tests |
 | CM-19 | `feat(miner): axum service, answer cache, strategies` | miner tests |
-| CM-20 | `feat(validator): miner client with SSRF limits, round runner` | S5-g/h/i/j, round sim |
+| CM-20 | `feat(validator): miner client with SSRF limits, round runner` | S5-g/h/i/j, S7-m, round sim |
 | CM-21 | `feat(validator): weight setter hardening` | S6-a/b/c; release **v0.3.0** |
 | CM-22 | `ci: release assets, GHCR images, x86_64 determinism check, runbook` | `verify-full` on x86_64; release **v0.4.0** |
 | CM-23 | `feat(empirical): three-arm harness and results.json` | results schema test |
@@ -1303,7 +1354,7 @@ Dates `[A]`: CM-01 to CM-05 by 2026-12-18; CM-06 to CM-08 by 12-19; CM-09 to CM-
 | 01-12 22:59 WIB | submission closes (23:59 UTC+8) |
 | 01-12 → 01-19 | keep subnet, miners, validator, and portal live until the announcement (the source says judging ends 01-16; HackQuest announces 01-19 `[R]`) |
 
-Hosting (D27): the three demo miners run on free always-on x86_64 VMs with public IPs, from 12-23 to 01-19: two Oracle Cloud Always Free AMD micro VMs (1/8 OCPU, 1 GB) and one Google Cloud e2-micro (US region, 1 GB) `[D]`. Whether 1 GB fits the Rust miner plus the Python sidecar is `[U]` (measure in T-31). The validator needs outbound connections only (miners and chain RPC), so it runs on the owner's machine (`arm64`, Docker 4 CPU and 6 GB `[V]` 2026-12-12), which deviates from the `x86_64` requirement. The task lock pins `arch` and the sandbox image digest and validators refuse a mismatch (R-15), so an arm64 validator needs a `linux/arm64` sandbox image and a separate testnet lock with `arch=arm64` (the Python prototype of P-05 already ran natively on arm64 `[V]`); the alternative is the amd64 image under emulation, whose timing is not measured (R-26). Both are recorded in `docs/FINDINGS.md`. A small paid x86_64 VPS is the fallback if the judges require `x86_64` (price not verified). The laptop must stay awake and online for the whole window; a missed round costs weight updates (R-25). The portal runs on Cloudflare Workers static assets in the `maziazi-labs` account through the org template `cd-frontend` (§12.7). The LLM budget is `LLM_BUDGET_USD=0` (D28): free tiers only. Demo miners run under **distinct coldkeys**: miners that share a coldkey form one dedup cluster and only one earns full credit (§7.5, D4); testnet registration costs τ1.0 per hotkey today `[V]`. `serve-axon` needs an endpoint reachable by validators; whether the chain accepts a private or loopback IP is `[U]` unverified-live (§11.5).
+Hosting (D27): the three demo miners run on free always-on x86_64 VMs with public IPs, from 12-23 to 01-19: two Oracle Cloud Always Free AMD micro VMs (1/8 OCPU, 1 GB) and one Google Cloud e2-micro (US region, 1 GB) `[D]`. Whether 1 GB fits the Rust miner plus the Python sidecar is `[U]` (measure in T-31). The validator needs outbound connections only (miners and chain RPC), so it runs on the owner's machine (`arm64`, Docker 4 CPU and 6 GB `[V]` 2026-12-12), which deviates from the `x86_64` requirement. The family lock pins `arch` and the sandbox image digest and validators refuse a mismatch (R-15), so an arm64 validator needs a `linux/arm64` sandbox image and a separate testnet lock with `arch=arm64` (the Python prototype of P-05 already ran natively on arm64 `[V]`); the alternative is the amd64 image under emulation, whose timing is not measured (R-26). Both are recorded in `docs/FINDINGS.md`. A small paid x86_64 VPS is the fallback if the judges require `x86_64` (price not verified). The laptop must stay awake and online for the whole window; a missed round costs weight updates (R-25). The portal runs on Cloudflare Workers static assets in the `maziazi-labs` account through the org template `cd-frontend` (§12.7). The LLM budget is `LLM_BUDGET_USD=0` (D28): free tiers only. Demo miners run under **distinct coldkeys**: miners that share a coldkey form one dedup cluster and only one earns full credit (§7.5, D4); testnet registration costs τ1.0 per hotkey today `[V]`. `serve-axon` needs an endpoint reachable by validators; whether the chain accepts a private or loopback IP is `[U]` unverified-live (§11.5).
 
 ### 12.7 Versioning, releases, and CI/CD (decisions D18, D21)
 
@@ -1404,7 +1455,7 @@ Nothing here is normative, implemented, or tested in the MVP. Each item lists wh
 | Equivalence on customer data | the claim is "tested equivalent on N synthetic instances and M parameter sets", never "proof"; a human reviews every PR | PR text contains that wording |
 | PR builder (in `tera-finops`) | de-anonymisation of rewrite and `CREATE INDEX CONCURRENTLY`; no auto-merge | a generated PR on a fixture repository passes `make verify` |
 | USD estimator | `Δreads_month = (R0 − R) × scale × runs_per_month × miss_ratio`, with `scale = production relpages / sandbox relpages` of the touched tables and only the `shared_read` share of the saving counted; `runs_per_month` from `pg_stat_statements.calls`; `miss_ratio` from `pg_stat_database` (`blks_read/(blks_read+blks_hit)`, floor 0.5 %); `price_per_io` from configuration (Aurora Standard $0.20 per million I/O `[R]`); the result is always a range with the factor 0.5 on the low side tagged `[A]` | the output contains `assumptions` and the PR labels it "estimate"; a unit test reproduces a hand-computed example |
-| Held-out private tasks (`TaskSource`) | a task generator with the registration checks of §8.5 | a generated task passes `lock-task` |
+| Held-out private tasks (`TaskSource`) | a generator of new dataset families outside the four pinned images; the per-round generator over the four images is normative in §10.4 | a generated task of the new family passes the draw probe (§10.4) and the family lock (§8.5) |
 | Python code optimizer, GitHub App, Python-to-Rust migration of customer code, TEE | Appendix B | not scheduled |
 
 ---
@@ -1416,22 +1467,22 @@ Nothing here is normative, implemented, or tested in the MVP. Each item lists wh
 | ID | Risk | Mitigation |
 | --- | --- | --- |
 | R-01 | A testnet validator needs a permit and stake `[U]`; no organizer help 23 Dec – 3 Jan `[R]` | read the `StakeThreshold` and permit rules and register a dry run in the week of 2026-12-13; obtain a parent hotkey for `set-children`; run own validator and 3 miners |
-| R-02 | Champion plateau: when all miners converge on the champion, copies earn 0 and emission stalls | plateau rule (§7.7); skip tier update when no miner is eligible (§7.6) |
-| R-03 | `ANALYZE` sampling changes planner cost on every run `[V]`; sampling-driven plan flips not reproduced, not refuted | `default_statistics_target=10000` baked in the image, tables ≤ 2M rows, warm-up, stability check, task lock (§8.5, §9.7) |
+| R-02 | Miners converge on one solution while the task is the same within a round | new task every round (§10.4); skip the EMA update when no miner is eligible (§7.6) |
+| R-03 | `ANALYZE` sampling changes planner cost on every run `[V]`; sampling-driven plan flips not reproduced, not refuted | `default_statistics_target=10000` baked in the image, tables ≤ 2M rows, warm-up, stability check, family lock and per-round anchor self-test (§8.4, §8.5, §9.7) |
 | R-04 | Baseline wall time at SF 0.1 on 1 CPU is unmeasured `[U]` unverified-local | `lock-task` rule (§8.5); change SF if it fails (D6) |
 | R-05 | TPC licence may forbid a published image with generated data `[U]`; IMDb data is non-commercial | locally built image for TPC-H tasks; synthetic JOB-like schema (§10.1) |
 | R-06 | Sandbox throughput | 60 s budget, two concurrent containers, cap of 16 candidates per round, ≤ 8 testnet miners (§3.2) |
-| R-07 | Five static tasks are memorisable | §10.2: the defences raise the cost; held-out tasks deferred |
+| R-07 | Rewrite patterns are memorisable | §10.2: answers change every round through `PUBLIC_SEED` and `RESULT_SEED`; pattern knowledge is the rewarded skill; the catalog is public by design |
 | R-08 | "No SQL subnet found" is not proof that none exists | check taostats manually before the pitch |
 | R-09 | The LLM-rewrite literature may undercut "competition is required" | run §13.3 as pre-registered; change the claim if needed |
 | R-10 | Docker on macOS (Colima) differs from Linux | the validator uses `docker exec`, no socket mount; Linux x86_64 CI is the reference |
 | R-11 | Hosting: validators must reach miners; private or loopback IPs in `serve-axon` may be rejected `[U]`; Oracle may refuse the account or lack capacity, and idle free VMs can be reclaimed `[D]` | miners on public IPs of free VMs (§12.6, D27); a paid x86_64 VPS is the fallback; check reachability from an outside network in T-31 |
-| R-12 | Champion state is local to each validator; a new validator does not zero champion copies | accepted for the MVP; a replicated champion log is deferred |
+| R-12 | Validator state (the EMA) is local to each validator; a new validator starts at 0 | `ema.json` persists across restarts and `ema_cold_start = true` is recorded in the next round record (§6.10); no champion state exists (D29) |
 | R-13 | Dedup lottery limitations (§7.5): lottery rank, cluster bridging, per-hotkey tickets, multi-coldkey operators | accepted by D3/D4; "one ticket per coldkey" is the recorded alternative |
 | R-14 | The index-ratio region 0.25–1.0 stays exploitable (§7.4) | 3-index limit and soft penalty; revisit after testnet data |
 | R-15 | Cross-architecture determinism (x86_64) is not shown; the lock pins `arch` | CM-22 runs the determinism check on x86_64; validators refuse an `arch` mismatch |
 | R-16 | Non-code deliverables (video, deck, interviews, submission form) are 45 % of judging weight by the source rubric (Market 15, Suitability 10, Scalability 10, GTM 10) but have no code task | calendar in §12.6; owner owns them |
-| R-17 | Tier EMAs are stale with few miners (D13 trade-off) | recorded; collapse to one global ranking if testnet data shows it |
+| R-17 | One EMA per hotkey has less smoothing than per-tier EMAs when there are few miners | accepted; recorded by D29 (tiers removed) |
 | R-18 | **Schedule risk of the Rust port.** The evidence for the guard, hash, and anonymizer comes from Python prototypes; the Rust versions must reproduce it, and `pg_query::deparse` coverage for the anonymizer is untested `[U]` | the frozen JSON fixtures are the acceptance tests; CM-12, CM-13, CM-17 are the first items of the guard track; if CM-17 slips, the anonymizer drops to Stretch (§1.2 de-scope order) |
 | R-19 | `pg_query 18.1.0` embeds the PostgreSQL 18 grammar while the sandbox is 16; the build needs a C toolchain and possibly `protoc` `[U]` | §6.3 consequences; build on the hosted runner; CM-02 builds `tera-sql` on `ubuntu-24.04` before any feature work |
 | R-20 | release-please with several languages: `Cargo.lock` and prerelease versions (`1.0.0-rc.1`) may not behave as assumed `[U]` | CM-02 runs a dry release on a scratch branch; fallbacks in V-4 and V-6 |
@@ -1452,13 +1503,13 @@ Nothing here is normative, implemented, or tested in the MVP. Each item lists wh
 | D4 | Coldkey grouping in dedup (C-08) | confirmed 2026-12-12; re-confirmed after review (D12) |
 | D5 | Strict stats export (C-09) | confirmed; implementation is stretch |
 | D6 | Default SF 0.1; JOB-like synthetic schema in place of IMDb (C-10, C-11) | confirmed; **the final SF waits for the baseline wall-time measurement** |
-| D7 | Power-normalisation, not softmax (C-13); the README says "power-normalised tiering" | confirmed |
+| D7 | Power-normalisation, not softmax (C-13) | confirmed; tiers removed by D29 |
 | D8 | Public repository from the start; CODEOWNERS handle | confirmed; handle `@maziazi` (the GitHub account logged in on the development machine `[V]`) **to be confirmed** |
 | D9 | The anonymizer masks string operands of JSON operators | confirmed |
 | D10 | Hidden sets and dedup order derive from the hash of a finalized block after the deadline (C-20) | confirmed 2026-12-12 |
-| D11 | Fixed anchor baseline; champion published as a reference; copies earn 0; plateau rule (C-19) | confirmed 2026-12-12 |
+| D11 | Fixed anchor baseline; champion published as a reference; copies earn 0; plateau rule (C-19) | superseded by D29 (champion, copy rule, plateau removed) |
 | D12 | Keep D3 and D4 unchanged after the review findings; accept the limitations of §7.5 | confirmed 2026-12-12 |
-| D13 | Keep three tiers with per-tier EMA despite two reviewers' advice to use one ranking (§7.6) | confirmed 2026-12-12 |
+| D13 | Keep three tiers with per-tier EMA despite two reviewers' advice to use one ranking (§7.6) | superseded by D29 (one ranking, one EMA per hotkey) |
 | D14 | One container per candidate from an image with baked data, writable root filesystem (§8.1) | confirmed 2026-12-12 |
 | D15 | Anonymizer is a standalone CLI; no per-epoch salt; customer path deferred (C-17) | confirmed 2026-12-12 |
 | D16 | Rust is the main process; the Python sidecar speaks five JSON-Lines commands over a Unix socket and holds no business logic (§5.6) | confirmed by the owner 2026-12-12 |
@@ -1474,6 +1525,7 @@ Nothing here is normative, implemented, or tested in the MVP. Each item lists wh
 | D26 | Rust spec-test harness (`spec_test!`, `cargo nextest`, `proptest`) and `cargo xtask` instead of Python scripts (§11, §12) | confirmed by the owner 2026-12-12 |
 | D27 | Hosting at zero cost: three miners on free x86_64 VMs (two Oracle Always Free AMD micro, one GCP e2-micro); validator on the owner's `arm64` machine with the deviation recorded; paid x86_64 VPS only if the judges require it (§12.6, R-11, R-25) | confirmed by the owner 2026-12-12 |
 | D28 | Empirical harness (§13.3) at `LLM_BUDGET_USD=0`: Gemini API free tier as primary and Groq free plan as fallback, run as a manually dispatched GitHub Actions workflow on a hosted x86_64 runner; one model for all three arms; model id, provider, date, and runner architecture recorded in `results.json`; free-tier content may be used by the provider, so only synthetic data and open-source queries are sent | confirmed by the owner 2026-12-12 |
+| D29 | One generated task per round from `PUBLIC_SEED` and a draw index over the four fixed dataset images; champion, copy rule, plateau, and tiers removed; one moving average per hotkey; `OptimizeRequest.champion` stays optional and always empty for wire version 1 compatibility (§10.4, §7) | from issue #135, 2026-12-26 |
 
 Open owner inputs: D6 scale factor (needs a measurement), D8 handle, confirmation of the crate, binary, and sidecar names in D23, interview schedule (§12.6).
 
@@ -1481,7 +1533,7 @@ Open owner inputs: D6 scale factor (needs a measurement), D8 handle, confirmatio
 
 `unverified-live`: testnet `StakeThreshold` and validator permit; `min_allowed_weights` of the new netuid; activation delay for `start-call`; `serve-axon` argument names and acceptance of private IPs; `client.subnets.metagraph` and `client.weights.*` inside the sidecar; semantics of `client.block` and `client.finalized_block`; the first timelocked `SetWeights` and its reveal; Free-plan ruleset enforcement (R-23).
 
-`unverified-local`: `pg_query` build requirements and `deparse` coverage; lexer decoding of `U&"…"` names; container timing at 1 CPU and under the 1 GB limit with real tasks; the per-candidate budget of 40 s; anchor wall time at SF 0.1; row counts of the five tasks on generated data; the Rust maintainability gate; determinism on x86_64; whether a published TPC-H image is permitted; release-please behaviour with `Cargo.lock` and prerelease versions; Node version of the CI container for Astro 7.5; the wall-time target of `make verify`.
+`unverified-local`: `pg_query` build requirements and `deparse` coverage; lexer decoding of `U&"…"` names; container timing at 1 CPU and under the 1 GB limit with real tasks; the per-candidate budget of 40 s; anchor wall time at SF 0.1; row counts of the five templates and their inefficiency variants on generated data; the Rust maintainability gate; determinism on x86_64; whether a published TPC-H image is permitted; release-please behaviour with `Cargo.lock` and prerelease versions; Node version of the CI container for Astro 7.5; the wall-time target of `make verify`.
 
 ---
 
@@ -1525,13 +1577,13 @@ Open owner inputs: D6 scale factor (needs a measurement), D8 handle, confirmatio
 
 ## Appendix A. Task definitions
 
-Every task file in `crates/tera-tasks/specs/<task_id>.toml` has: `task_id`, `tier`, `dataset_id`, `ddl` (list), `query` (with `$n`), `param_specs`, `param_domains`, `result_order`, `columns` (list of `ColumnSpec`), `min_result_rows`, `allowed_functions`. `statement_timeout_ms`, `R0`, `C0`, `L0`, `baseline_wall_ms`, image digest, and `arch` live in `crates/tera-tasks/lock.json`. All queries below were parsed and planned by PostgreSQL 16.16 against empty tables of these schemas `[V]` (`tooling/prototypes/postgres/benchmark_queries_check.sql`, `benchmark_q18_with_date_param_check.sql`). Row counts and result sizes on generated data are `[U]` unverified-local until `lock-task` runs.
+The four dataset families and the five reference templates are defined below. The generator of §10.4 builds each round's `TaskSpec` from these catalogs: `task_id`, `family`, `draw_index`, `dataset_id`, `ddl` (list), `query` (with `$n`), `param_specs`, `param_domains`, `result_order`, `columns` (list of `ColumnSpec`), `min_result_rows`, `statement_timeout_ms`, `allowed_functions`, `template_id`, and `inefficiency`. `crates/tera-tasks/lock.json` holds one entry per family with the image digest, `postgres_version`, `arch`, `statement_timeout_ms`, and `allowed_tenants` for `django`; `R0`, `C0`, and `L0` are measured per round for the generated anchor (§8.4). All queries below were parsed and planned by PostgreSQL 16.16 against empty tables of these schemas `[V]` (`tooling/prototypes/postgres/benchmark_queries_check.sql`, `benchmark_q18_with_date_param_check.sql`). Row counts and result sizes on generated data are `[U]` unverified-local until the family lock is measured.
 
 Every dataset image holds two databases with the same schema: `main` (seed A) and `alt` (seed B). Synthetic generators call `SELECT setseed(0.42)` for `main` and `setseed(0.77)` for `alt` in the loading session. Identifiers that must be stable across builds use `md5(g::text)::uuid` instead of `gen_random_uuid()`.
 
 Parameter domains: `choice` (finite list), `text_template` (a choice wrapped in a pattern, e.g. `'%' || word || '%'`), `int_range`, `date_range`, and `date_window` (a joint domain for two date parameters; `name` is written `from+to`, with `start_min`, `start_max`, `span_min`, `span_max`). Registration requires `domain_size × average anchor result bytes ≥ 4 × max_sql_bytes` (§8.5), so that a table of all answers does not fit into a solution.
 
-### A.1 `tpch_q09_profit_measure` (tier `analytical`)
+### A.1 `tpch_q09_profit_measure` (family `tpch`)
 
 - **Schema:** standard TPC-H DDL from the TPC tools (`dss.ddl`) for `nation, part, supplier, lineitem, partsupp, orders`; baseline indexes are the primary keys only, no foreign-key indexes.
 - **Data:** `dbgen -s 0.1` loaded into `main`. Expected rows: `lineitem` ≈ 600k, `orders` ≈ 150k, `partsupp` ≈ 80k, `part` 20k, `supplier` 1k, `nation` 25 `[U]`. `alt`: same keys, redrawn measures (`setseed(0.77)`): `UPDATE lineitem SET l_quantity = 1 + floor(random()*50), l_discount = round((random()*0.10)::numeric, 2), l_extendedprice = round((900 + random()*100000)::numeric, 2); UPDATE partsupp SET ps_supplycost = round((1 + random()*999)::numeric, 2); UPDATE orders SET o_totalprice = round((1000 + random()*400000)::numeric, 2);` then `VACUUM (FREEZE, ANALYZE)`.
@@ -1552,7 +1604,7 @@ GROUP BY nation, o_year ORDER BY nation, o_year DESC;
 - **Result:** `ordered`; columns `text, int, numeric(round 2)`; up to 175 rows; `min_result_rows = 100`.
 - **Allowed functions:** `sum`, `extract`. **Room:** join order, early filter on `part`, CTE, trigram index on `p_name`, composite indexes on `lineitem`/`partsupp`.
 
-### A.2 `tpch_q18_large_volume` (tier `analytical`)
+### A.2 `tpch_q18_large_volume` (family `tpch`)
 
 - **Schema and data:** as A.1 for `customer, orders, lineitem`; the perturbation of `alt` is the same.
 - **Query** (derived from TPC-H Q18; two changes: a date parameter that enlarges the parameter domain, and a final `o_orderkey` sort key so that `LIMIT 100` has no ties):
@@ -1566,11 +1618,11 @@ GROUP BY c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice
 ORDER BY o_totalprice DESC, o_orderdate, o_orderkey LIMIT 100;
 ```
 
-- **Parameters:** `$1 numeric` `int_range` 250–300, `$2 date` `date_range` 1992-01-01 – 1994-12-31 (domain ≈ 55,800 values).
-- **Result:** `ordered`; columns `text, int, int, date, numeric, numeric`; `min_result_rows = 10`. Whether 250–300 yields at least 10 rows at SF 0.1 is `[U]`; `lock-task` lowers the quantity range or the minimum, or raises the SF, until it does.
+- **Parameters:** `$1 numeric` `int_range` 150–170, `$2 date` `date_range` 1992-01-01 – 1994-12-31 (domain ≈ 23,016 values). The sum of one order can reach 200; the 150–170 range was chosen so the anchor returns at least 10 rows on the fixed data.
+- **Result:** `ordered`; columns `text, int, int, date, numeric, numeric`; `min_result_rows = 10`.
 - **Allowed functions:** `sum`. **Room:** semi-join or pre-aggregated `lineitem`, covering index such as `(l_orderkey) INCLUDE (l_quantity)`, index on `orders(o_orderdate)`.
 
-### A.3 `job_17a_multi_join` (tier `join_order`, synthetic JOB-like)
+### A.3 `job_17a_multi_join` (family `job`, synthetic JOB-like)
 
 - **Schema** (baseline indexes: primary keys only):
 
@@ -1609,9 +1661,9 @@ WHERE cn.country_code = $1 AND k.keyword = $2 AND n.name LIKE $3
 ```
 
 - **Parameters:** `$1 text` choice of 5 country codes; `$2 text` choice of `character-name-in-title` and `kw2 … kw200`; `$3 text` choice `'A%' … 'Z%'` (domain 26,130 combinations).
-- **Result:** `any`; one row, columns `text, text`; `min_result_rows = 1` with both cells non-NULL (a draw returning NULL is replaced, §8.3). **Allowed functions:** `min`. **Room:** join restructuring, CTE materialisation, partial or composite indexes on `movie_keyword`, `cast_info`.
+- **Result:** `any`; one row, columns `text, text`; `min_result_rows = 1` with both cells non-NULL (a draw returning NULL is refused and the next draw is taken, §10.4). **Allowed functions:** `min`. **Room:** join restructuring, CTE materialisation, partial or composite indexes on `movie_keyword`, `cast_info`.
 
-### A.4 `oss_supabase_audit_filter` (tier `index_tuning`)
+### A.4 `oss_supabase_audit_filter` (family `audit`)
 
 - **Schema** (baseline: primary key only):
 
@@ -1632,7 +1684,7 @@ SELECT (SELECT count(*) FROM audit_log_entries WHERE created_at::date >= $1 AND 
 - **Parameters:** `$1+$2` `date_window` with `start 2026-01-01 … 2026-11-30`, `span 7 … 60` days (domain ≈ 18,000).
 - **Result:** `any`; one row, columns `int, int, int`; `min_result_rows = 1` with `logins > 0`. **Allowed functions:** `count`. **Room:** `created_at >= $1 AND created_at < $2`, one scan with `count(*) FILTER (WHERE …)`, B-tree on `created_at`, GIN `jsonb_path_ops`, partial index on `action`.
 
-### A.5 `oss_django_orm_pagination` (tier `index_tuning`)
+### A.5 `oss_django_orm_pagination` (family `django`)
 
 - **Schema** (baseline indexes as an ORM creates for foreign keys):
 
@@ -1653,7 +1705,7 @@ FROM app_txn t WHERE t.tenant_id = $1
 ORDER BY t.created_at DESC, t.id DESC OFFSET $2 LIMIT 50;
 ```
 
-- **Parameters:** `$1 int4` choice of the tenants that have at least 20,050 rows (list stored in `lock.json`); `$2 int8` `int_range` 0–20,000 in steps of 50.
+- **Parameters:** `$1 int4` choice of the tenants that have at least 20,050 rows (list stored in `lock.json`); `$2 int8` `int_range` 0–1,000 in steps of 50 (the 1,000 ceiling keeps the baseline within the 2,000 ms rule; measured in issue #109).
 - **Result:** `ordered` (the `id` tie-break makes the order total); 50 rows; columns `int, timestamp (UTC), numeric, int`; `min_result_rows = 50`. **Allowed functions:** `count`. **Room:** pre-aggregated CTE joined to the page, composite index `(tenant_id, created_at, id)`; a keyset rewrite is not possible under the fixed parameter signature.
 
 ---
@@ -1665,7 +1717,7 @@ Executed on Python 3.12.10 `[V]` (`tooling/prototypes/profiler/profiler_2pass.py
 - **Pass 1 (memory):** `tracemalloc.start(5)`, `reset_peak()`, run, `get_traced_memory()`, `take_snapshot()`. The peak was identical over 3 runs (808,944 bytes).
 - **Pass 2 (calls and lines):** `sys.monitoring.use_tool_id(PROFILER_ID)`, `register_callback`, `set_events(PY_START | PY_RETURN | CALL | LINE)`; callbacks return `sys.monitoring.DISABLE` for code outside the target. Teardown in `finally`: `set_events(tool, 0)` then `free_tool_id`; reusing an id without freeing raises `ValueError: tool 2 is already in use`. Event counts were identical over 3 runs (LINE 60004, CALL 20001), so they can serve as a deterministic metric, unlike wall time.
 - **Correction to the source document (C-22):** `tracemalloc` and `sys.monitoring` can run together with the same event counts. The valid reason for two passes is contamination: callbacks allocate memory (peak +1.5 KB) and per-event timing is meaningless under `tracemalloc`. Overhead on micro workloads was ×30–48; re-measure on real workloads.
-- **Phase 2 scoring sketch `[A]`:** peak traced bytes and `CALL + LINE` counts as deterministic metrics, with the same `G`, `D`, and tier machinery; gate: `ruff` clean under the §9.3 configuration, `radon` CC ≤ 10, identical outputs on hidden inputs, `--network=none` sandbox.
+- **Phase 2 scoring sketch `[A]`:** peak traced bytes and `CALL + LINE` counts as deterministic metrics, with the same `G`, `D`, and EMA machinery; gate: `ruff` clean under the §9.3 configuration, `radon` CC ≤ 10, identical outputs on hidden inputs, `--network=none` sandbox.
 
 ---
 
@@ -1691,9 +1743,9 @@ Executed on Python 3.12.10 `[V]` (`tooling/prototypes/profiler/profiler_2pass.py
 | SN4, SN53, SN60, SN62 | subnet numbers: Targon, Engy, Bitsec, Ridges `[R]` |
 | `finney`, `test`, `local` | mainnet, testnet, local chain |
 
-**Project terms:** *sidecar* = the Python process that calls the Bittensor SDK for the Rust binaries (§5.6). *Portal* = the web site under `web/`. *Monorepo* = this repository with `crates/`, `sidecar/`, `docs/`, `web/`, `benchmarks/`. *Release train* = the dated list of versions and their gates (§12.7). *`SCORING_VERSION`* = the integer that identifies the scoring contract and equals the chain's `weights_version`. *round* = `ROUND_BLOCKS` blocks in which one task is run (`round_id = block // 120`). There is no separate "epoch" in this specification. *Anchor* = the original query and schema, the baseline of every score. *Champion* = best verified solution of a task so far, published as a reference. *Candidate* = a miner's solution under evaluation. *Cluster* = connected component of equivalent entries (§7.5). *Dataset instance* = database `main` or `alt` in the sandbox image.
+**Project terms:** *sidecar* = the Python process that calls the Bittensor SDK for the Rust binaries (§5.6). *Portal* = the web site under `web/`. *Monorepo* = this repository with `crates/`, `sidecar/`, `docs/`, `web/`, `benchmarks/`. *Release train* = the dated list of versions and their gates (§12.7). *`SCORING_VERSION`* = the integer that identifies the scoring contract and equals the chain's `weights_version`. *round* = `ROUND_BLOCKS` blocks in which one task is run (`round_id = block // 120`). There is no separate "epoch" in this specification. *Anchor* = the generated baseline query and schema of the round, the baseline of every score; the *champion* was removed (§7.7). *Candidate* = a miner's solution under evaluation. *Cluster* = connected component of equivalent entries (§7.5). *Dataset instance* = database `main` or `alt` in the sandbox image.
 
-**Score notation (§7):** `R`, `C` = Buffer I/O and planner cost of a candidate, `R0`, `C0` = the anchor's; `L`, `L0` = canonical AST node counts; `I` = raw score; `G` = gate (0 or 1); `X` = index-size factor; `P` = bloat factor; `D` = dedup factor; `E = I·D`; `K` = number of kept miners per tier; `W` = EMA weight. These symbols are unrelated to the evidence tags `[R]`, `[D]` and to the ID prefixes `R-nn`, `C-nn`, `D1…`, `CM-nn`.
+**Score notation (§7):** `R`, `C` = Buffer I/O and planner cost of a candidate, `R0`, `C0` = the anchor's; `L`, `L0` = canonical AST node counts; `I` = raw score; `G` = gate (0 or 1); `X` = index-size factor; `P` = bloat factor; `D` = dedup factor; `E = I·D`; `K` = number of kept miners in the top fraction of one ranking; `W` = EMA weight. These symbols are unrelated to the evidence tags `[R]`, `[D]` and to the ID prefixes `R-nn`, `C-nn`, `D1…`, `CM-nn`.
 
 ## Appendix D. Review disposition (2026-12-12)
 
@@ -1705,7 +1757,7 @@ The review of spec v3 ran on 2026-12-12 (five reports, local `egm-review/v3/`). 
 | --- | --- |
 | Guard rules 3 and 5 rejected CTE references and a subquery-only `FROM` (blocker) | §6.3 rules 3 and 5 resolve CTE names and count task tables transitively |
 | Parameter sampling was unspecified and consensus-critical (blocker) | §8.3 pins the generator, the seed expansion, the draw order, and the reference vectors; §6.10 adds the `tera-tasks` signatures |
-| Core contracts were missing, including the verify-set path (blocker) | §6.10 adds `tera-tasks`, `derive_result_seed`, the round runner, the store, the EMA state, and `verify_champion` |
+| Core contracts were missing (blocker) | §6.10 adds `tera-tasks`, `derive_result_seed`, the round runner, the store, and the EMA state (the champion and verify-set parts were removed by D29) |
 | Image digest, `lock.json` and the release were circular (blocker) | §8.8 fixes the family map and the build, measure, lock, release order; V-12 only re-tags |
 | S5-a demanded 44 reject cases; the corpus has 39 (blocker) | S5-a reads the count from the file |
 | S6-i demanded 1e-12; the fixture declares 1e-6 (blocker) | S6-i uses the `tolerance` of the fixture |
@@ -1716,4 +1768,4 @@ The review of spec v3 ran on 2026-12-12 (five reports, local `egm-review/v3/`). 
 
 **Not applied.**
 
-The review also reported Major and Nit findings about design choices the owner confirmed: per-tier EMA and tiering (D13), the champion mechanism (D11), the Rust and Python split (D16), and the release train (D18). They stay as the recorded risks R-17 and R-18 and are decided at the v1.0 gate (CM-24). None of them changes a test, a number, or a contract in this revision. The reports stay in `egm-review/v3/` (untracked) as the audit trail.
+The review also reported Major and Nit findings about design choices the owner confirmed: per-tier EMA and tiering (D13), the champion mechanism (D11), the Rust and Python split (D16), and the release train (D18). They stay as the recorded risks R-17 and R-18 and are decided at the v1.0 gate (CM-24). None of them changes a test, a number, or a contract in this revision. The tiering (D13) and champion (D11) choices were later superseded by D29 (issue #135). The reports stay in `egm-review/v3/` (untracked) as the audit trail.
