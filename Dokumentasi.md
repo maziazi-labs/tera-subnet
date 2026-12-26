@@ -89,7 +89,7 @@ The web portal and the documentation system are specified in `FRONTEND_SPEC.md` 
 | Should | all four families in the generator; S6-d/e; anonymizer CLI (tokenise, de-anonymise, JSON-key masking); LLM-loop miner beyond the echo miner; portal `/docs` and `/whitepaper` content; cost estimator on `/benchmarks` |
 | Stretch | strict stats export; protection mechanisms M3, M5, M8; `linux/arm64` images and macOS binaries |
 
-De-scope order: Phase 1.5 → M3/M5/M8 → arm64 and macOS assets → stats export → templates 3–5 (the generator falls back to the first two templates) → anonymizer CLI → cost estimator → `/whitepaper` polish. Schedule fallback: if CM-12 is not green by 2026-12-24, the guard ships rules 1 to 5 with B-tree indexes only, and the rest of §6.3 becomes Should. The portal is capped at CM-25 to CM-27 because a good-looking site over a shallow mechanism is the pattern the judges warn about.
+De-scope order: Phase 1.5 → M3/M5/M8 → arm64 and macOS assets → stats export → templates beyond the Must-minus pair (the generator keeps the `tpch_q18_large_volume` and `oss_django_orm_pagination` templates) → anonymizer CLI → cost estimator → `/whitepaper` polish. Schedule fallback: if CM-12 is not green by 2026-12-24, the guard ships rules 1 to 5 with B-tree indexes only, and the rest of §6.3 becomes Should. The portal is capped at CM-25 to CM-27 because a good-looking site over a shallow mechanism is the pattern the judges warn about.
 
 ### 1.3 Corrections and deviations from the source document
 
@@ -789,7 +789,7 @@ impl Store {                                                                    
 
 - **Anchor.** The original task: the original query on the original schema with no new indexes. All scores are measured against the anchor (D11). The anchor is measured by the validator in the same image and settings as candidates, at the start of the evaluation window, and is never miner-supplied.
 - `R0`, `C0`: anchor Buffer I/O and planner cost. `R`, `C`: candidate values. Both are **medians over the three measured parameter sets** (`public[0]`, `hidden[0]`, `hidden[1]`, §8.4). Per set, `R` = `BufferCounts.total` of the **top plan node** (hit + read + temp read + temp written) `[D]` (upper-node counts include children); planning buffers are excluded. `C` = `Total Cost` of the top node.
-- `L`, `L0`: node counts of the canonical candidate and anchor queries (§6.3). `L0` is recorded in `crates/tera-tasks/lock.json`.
+- `L`, `L0`: node counts of the canonical candidate and anchor queries (§6.3). `L0` is the node count of the generated anchor query, measured every round (§8.4, §10.4); it is not stored in `lock.json`.
 - `index_ratio` = `Σ pg_relation_size(new indexes in database main) / Σ pg_relation_size(distinct tables that received a new index)`. It is `0.0` when the candidate adds no index (no division).
 - `new_indexes` is the **complete** set added to the original schema, at most 3.
 - `G ∈ {0,1}`: 1 iff the static guard passes, the maintainability gate passes, results are equal on all parameter sets and both dataset instances, no miner statement timed out or failed, every measured set is stable, and `index_ratio ≤ 1.0`. `G` is computed by the evaluator and passed to `raw_score` as `gate_ok`.
@@ -968,7 +968,7 @@ The per-candidate hard budget is `CANDIDATE_BUDGET_S = 60 s`; on expiry the cont
 
 ### 8.5 Determinism, timeout, and task registration
 
-**Family lock (static, written by `tera-finops lock-task`) and round checks (per generated task).** `crates/tera-tasks/lock.json` holds one entry per family: `family`, `image_digest`, `postgres_version`, `arch` (`uname -m`), `statement_timeout_ms`, and, for `django`, the list of tenants with at least 20,050 rows. Writing the lock (`tera-finops lock-task`) fails unless, for the pinned image: every table has ≤ 2,000,000 rows (the largest size on which full-sample statistics were observed, `[V]`, §9.7); each reference template's anchor has `R0 ≥ MIN_R0`; its median plain-execution wall time over 3 runs on 1 CPU is ≤ 2,000 ms (`baseline_wall_ms`); its buffer totals agree within `STABILITY_TOL` over 3 runs; its anchor returns between `min_result_rows` and `MAX_COMPARE_ROWS` rows for 200 sampled parameter sets; and `domain_size × average anchor result bytes ≥ 4 × max_sql_bytes`. A validator refuses to start when its architecture differs from the lock unless started with `--allow-arch-mismatch` (development only). Cross-architecture determinism is not yet shown (R-15).
+**Family lock (static, written by `tera-finops lock-task`) and round checks (per generated task).** `crates/tera-tasks/lock.json` holds one entry per family: `family`, `image_digest`, `postgres_version`, `arch` (`uname -m`), `statement_timeout_ms`, and, for `django`, the list of tenants with at least 20,050 rows. Writing the lock (`tera-finops lock-task`) fails unless, for the pinned image: every table has ≤ 2,000,000 rows (the largest size on which full-sample statistics were observed, `[V]`, §9.7); each of the ten `(template, inefficiency)` variants of §10.4 has `R0 ≥ MIN_R0`; its median plain-execution wall time over 3 runs on 1 CPU is ≤ 2,000 ms (`baseline_wall_ms`); its buffer totals agree within `STABILITY_TOL` over 3 runs; its anchor returns between `min_result_rows` and `MAX_COMPARE_ROWS` rows for 200 sampled parameter sets; and `domain_size × average anchor result bytes ≥ 4 × max_sql_bytes`. Checking every variant at lock time means no accepted draw can pass the probe and then fail the §8.4 self-test on `R0`, wall time, or stability. A validator refuses to start when its architecture differs from the lock unless started with `--allow-arch-mismatch` (development only). Cross-architecture determinism is not yet shown (R-15).
 
 Each round's generated task must pass the draw probe of §10.4 before miners are queried: the anchor of the accepted draw returns between `min_result_rows` and `MAX_COMPARE_ROWS` rows on both public parameter sets and `domain_size × average anchor result bytes ≥ 4 × max_sql_bytes` (with the exact deterministic values listed in §10.4). After the deadline the anchor self-test of §8.4 checks `R0 ≥ MIN_R0`, stability within `STABILITY_TOL`, and the wall-time limit; a failure there is `SANDBOX_FAILURE` and the round is skipped without weights.
 
@@ -1115,7 +1115,7 @@ The draws, in this exact order:
 2. `template = FAMILY_TEMPLATES[family][below(len)]` (the templates of the table below).
 3. `inefficiency = template.inefficiencies[below(len)]`.
 
-The template fixes the tables and joins, the filters, the aggregate, the order, the parameter domains, and the result contract; the chosen inefficiency is then put into the anchor query on purpose. The function therefore determines every listed output of the `TaskSpec` — family, tables and joins, filters, aggregate, order, parameter domains, and exactly one inefficiency — and materialises the chosen ones in `query` and `template_id`. `task_id = "gen_" + family + "_" + lowercase_hex(first 8 bytes of seed32)`.
+The template fixes the tables and joins, the filters, the aggregate, the order, the parameter domains, and the result contract; the chosen inefficiency is then injected into the anchor query on purpose. Where the reference anchor of Appendix A already carries a matching inefficiency (`date_cast` for `oss_supabase_audit_filter`, `correlated_subquery` for `oss_django_orm_pagination`), the draw keeps that one instead of adding a second. The function therefore determines every listed output of the `TaskSpec` — family, tables and joins, filters, aggregate, order, parameter domains, and exactly one injected inefficiency on top of the reference template — and materialises the chosen ones in `query` and `template_id`. `task_id = "gen_" + family + "_" + lowercase_hex(first 8 bytes of seed32)`.
 
 **Task families and templates (fixed catalogs).**
 
@@ -1216,7 +1216,7 @@ The template fixes the tables and joins, the filters, the aggregate, the order, 
 | S6-i | | `s6_scoring_uses_libm_only` | `crates/tera-scoring/src` contains no call to `f64::exp`, `powf`, `powi`, `ln`; the golden values match to the `tolerance` of `tests/golden/scoring_golden.json` (1e-6) | unit |
 | S7-a | Generated task | `s7_generator_is_pure_function_of_public_seed_and_draw_index` | same `(PUBLIC_SEED, draw_index)` → byte-identical `TaskSpec` (query, param_domains, template_id, inefficiency, task_id); `generate_task` calls no clock, file system, network, or database | unit |
 | S7-b | | `s7_generator_uses_four_pinned_families` | family ∈ `{tpch, job, audit, django}`, each with its pinned image digest; two rounds that draw the same family use the same `dataset_id` and the same rows (the data does not change between rounds) | unit |
-| S7-c | | `s7_template_names_every_component` | every generated task has non-empty tables and joins, filters, aggregate, order or result contract, param_domains, and exactly one inefficiency; the baseline parses and passes `check_query` with its allowed functions | unit |
+| S7-c | | `s7_template_names_every_component` | every generated task has non-empty tables and joins, filters, aggregate, order or result contract, param_domains, and exactly one injected inefficiency on top of the reference template; the baseline parses and passes `check_query` with its allowed functions | unit |
 | S7-d | | `s7_inefficiency_is_in_the_anchor_and_removal_is_equivalent` | the chosen inefficiency is present in the anchor SQL; removing it returns the same normalised rows on both public sets and both dataset instances | unit, integration |
 | S7-e | | `s7_refused_draw_takes_the_next_draw` | a probe that refuses draw 0 (for example 0 rows) and accepts draw 1 makes every validator run draws 0 and 1 in order and use draw 1; `RoundRecord.draw_index = 1` | unit |
 | S7-f | | `s7_draw_refusal_uses_only_deterministic_values` | only the parse check, row count, NULL/required-value checks, static domain size, and exact result bytes decide a refusal; two validators accept or refuse the same draw; a SQL error or timeout is `SANDBOX_FAILURE`, not a refusal | unit |
@@ -1312,12 +1312,12 @@ Rules: every change enters through a pull request that is squash-merged; the PR 
 | CM-03 | `feat(core): wire types, error codes, constants, schemas, stub crates` | `tera-core` tests, `gen-schema --check` |
 | CM-04 | `feat(sidecar): five-command sidecar, Rust client, FakeSidecar` | `sidecar/tests`, S5-l |
 | CM-05 | `feat(skeleton): echo miner, minimal validator round, weights on testnet` | live checks, S6-f; release **v0.1.0** |
-| CM-06 | `test(adversarial): six scenarios, fakes (pending)` | — |
+| CM-06 | `test(adversarial): seven scenarios, fakes (pending)` | — |
 | CM-07 | `test(scoring): formula, dedup, top fraction, EMA (pending)` | — |
 | CM-08 | `test: corpus, hash, anonymizer, legacy guard, rest (pending); record scaffold commit` | `no_legacy` |
 | CM-09 | `feat(scoring): gate, penalties, raw score` | S2-b/c/d/f, S6-i, formula goldens |
 | CM-10 | `feat(scoring): dedup with clusters` | S3-e/f/g, S4-a/c/e/f/g |
-| CM-11 | `feat(scoring): top fraction, hotkey-keyed EMA, weight vector` | S4-d, S6-d/e/g/h; release **v0.2.0** with CM-12 |
+| CM-11 | `feat(scoring): top fraction, hotkey-keyed EMA, weight vector` | S4-d, S6-d/e/g/h, S7-k/l; release **v0.2.0** with CM-12 |
 | CM-12 | `feat(sql): pg_query guard, index rules, renderer` | S5-a/a2/b, S2-a/e, S1-g |
 | CM-13 | `feat(sql): canonical hash and plan-shape hash` | S3-a/b/c/d, S4-b |
 | CM-14 | `feat(tasks): family templates, task generator, parameter sampling, lock` | S1-c/d/e/f/i, S7-a to S7-j, `lock` tests |
@@ -1326,7 +1326,7 @@ Rules: every change enters through a pull request that is squash-merged; the PR 
 | CM-17 | `feat(sql): anonymizer and tera-finops CLI` | anonymizer cases (stats export stays stretch) |
 | CM-18 | `feat(sql): maintainability gate` | gate tests |
 | CM-19 | `feat(miner): axum service, answer cache, strategies` | miner tests |
-| CM-20 | `feat(validator): miner client with SSRF limits, round runner` | S5-g/h/i/j, round sim |
+| CM-20 | `feat(validator): miner client with SSRF limits, round runner` | S5-g/h/i/j, S7-m, round sim |
 | CM-21 | `feat(validator): weight setter hardening` | S6-a/b/c; release **v0.3.0** |
 | CM-22 | `ci: release assets, GHCR images, x86_64 determinism check, runbook` | `verify-full` on x86_64; release **v0.4.0** |
 | CM-23 | `feat(empirical): three-arm harness and results.json` | results schema test |
@@ -1455,7 +1455,7 @@ Nothing here is normative, implemented, or tested in the MVP. Each item lists wh
 | Equivalence on customer data | the claim is "tested equivalent on N synthetic instances and M parameter sets", never "proof"; a human reviews every PR | PR text contains that wording |
 | PR builder (in `tera-finops`) | de-anonymisation of rewrite and `CREATE INDEX CONCURRENTLY`; no auto-merge | a generated PR on a fixture repository passes `make verify` |
 | USD estimator | `Δreads_month = (R0 − R) × scale × runs_per_month × miss_ratio`, with `scale = production relpages / sandbox relpages` of the touched tables and only the `shared_read` share of the saving counted; `runs_per_month` from `pg_stat_statements.calls`; `miss_ratio` from `pg_stat_database` (`blks_read/(blks_read+blks_hit)`, floor 0.5 %); `price_per_io` from configuration (Aurora Standard $0.20 per million I/O `[R]`); the result is always a range with the factor 0.5 on the low side tagged `[A]` | the output contains `assumptions` and the PR labels it "estimate"; a unit test reproduces a hand-computed example |
-| Held-out private tasks (`TaskSource`) | a generator of new dataset families outside the four pinned images; the per-round generator over the four images is normative in §10.4 | a generated task passes `lock-task` |
+| Held-out private tasks (`TaskSource`) | a generator of new dataset families outside the four pinned images; the per-round generator over the four images is normative in §10.4 | a generated task of the new family passes the draw probe (§10.4) and the family lock (§8.5) |
 | Python code optimizer, GitHub App, Python-to-Rust migration of customer code, TEE | Appendix B | not scheduled |
 
 ---
@@ -1468,7 +1468,7 @@ Nothing here is normative, implemented, or tested in the MVP. Each item lists wh
 | --- | --- | --- |
 | R-01 | A testnet validator needs a permit and stake `[U]`; no organizer help 23 Dec – 3 Jan `[R]` | read the `StakeThreshold` and permit rules and register a dry run in the week of 2026-12-13; obtain a parent hotkey for `set-children`; run own validator and 3 miners |
 | R-02 | Miners converge on one solution while the task is the same within a round | new task every round (§10.4); skip the EMA update when no miner is eligible (§7.6) |
-| R-03 | `ANALYZE` sampling changes planner cost on every run `[V]`; sampling-driven plan flips not reproduced, not refuted | `default_statistics_target=10000` baked in the image, tables ≤ 2M rows, warm-up, stability check, task lock (§8.5, §9.7) |
+| R-03 | `ANALYZE` sampling changes planner cost on every run `[V]`; sampling-driven plan flips not reproduced, not refuted | `default_statistics_target=10000` baked in the image, tables ≤ 2M rows, warm-up, stability check, family lock and per-round anchor self-test (§8.4, §8.5, §9.7) |
 | R-04 | Baseline wall time at SF 0.1 on 1 CPU is unmeasured `[U]` unverified-local | `lock-task` rule (§8.5); change SF if it fails (D6) |
 | R-05 | TPC licence may forbid a published image with generated data `[U]`; IMDb data is non-commercial | locally built image for TPC-H tasks; synthetic JOB-like schema (§10.1) |
 | R-06 | Sandbox throughput | 60 s budget, two concurrent containers, cap of 16 candidates per round, ≤ 8 testnet miners (§3.2) |
@@ -1533,7 +1533,7 @@ Open owner inputs: D6 scale factor (needs a measurement), D8 handle, confirmatio
 
 `unverified-live`: testnet `StakeThreshold` and validator permit; `min_allowed_weights` of the new netuid; activation delay for `start-call`; `serve-axon` argument names and acceptance of private IPs; `client.subnets.metagraph` and `client.weights.*` inside the sidecar; semantics of `client.block` and `client.finalized_block`; the first timelocked `SetWeights` and its reveal; Free-plan ruleset enforcement (R-23).
 
-`unverified-local`: `pg_query` build requirements and `deparse` coverage; lexer decoding of `U&"…"` names; container timing at 1 CPU and under the 1 GB limit with real tasks; the per-candidate budget of 40 s; anchor wall time at SF 0.1; row counts of the five tasks on generated data; the Rust maintainability gate; determinism on x86_64; whether a published TPC-H image is permitted; release-please behaviour with `Cargo.lock` and prerelease versions; Node version of the CI container for Astro 7.5; the wall-time target of `make verify`.
+`unverified-local`: `pg_query` build requirements and `deparse` coverage; lexer decoding of `U&"…"` names; container timing at 1 CPU and under the 1 GB limit with real tasks; the per-candidate budget of 40 s; anchor wall time at SF 0.1; row counts of the five templates and their inefficiency variants on generated data; the Rust maintainability gate; determinism on x86_64; whether a published TPC-H image is permitted; release-please behaviour with `Cargo.lock` and prerelease versions; Node version of the CI container for Astro 7.5; the wall-time target of `make verify`.
 
 ---
 
@@ -1661,7 +1661,7 @@ WHERE cn.country_code = $1 AND k.keyword = $2 AND n.name LIKE $3
 ```
 
 - **Parameters:** `$1 text` choice of 5 country codes; `$2 text` choice of `character-name-in-title` and `kw2 … kw200`; `$3 text` choice `'A%' … 'Z%'` (domain 26,130 combinations).
-- **Result:** `any`; one row, columns `text, text`; `min_result_rows = 1` with both cells non-NULL (a draw returning NULL is replaced, §8.3). **Allowed functions:** `min`. **Room:** join restructuring, CTE materialisation, partial or composite indexes on `movie_keyword`, `cast_info`.
+- **Result:** `any`; one row, columns `text, text`; `min_result_rows = 1` with both cells non-NULL (a draw returning NULL is refused and the next draw is taken, §10.4). **Allowed functions:** `min`. **Room:** join restructuring, CTE materialisation, partial or composite indexes on `movie_keyword`, `cast_info`.
 
 ### A.4 `oss_supabase_audit_filter` (family `audit`)
 
