@@ -189,11 +189,16 @@ fn the_frames_of_the_client_match_the_committed_schema() {
 }
 
 /// The committed schema of the protocol.
+///
+/// The schema is embedded when the test binary is built, not read from disk at run time.
+/// `CARGO_MANIFEST_DIR` is an absolute path baked into the binary at compile time, so a
+/// target directory copied or shared between checkouts would keep the path of the old
+/// checkout and the test would fail with `NotFound` while the schema is committed.
 fn committed_schema() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/reference/sidecar-protocol.schema.json");
-    let text = std::fs::read_to_string(&path).expect("the schema is committed");
-    serde_json::from_str(&text).expect("the schema is json")
+    serde_json::from_str(include_str!(
+        "../../../docs/reference/sidecar-protocol.schema.json"
+    ))
+    .expect("the schema is json")
 }
 
 /// Check that one object carries every key of the definition and no other.
