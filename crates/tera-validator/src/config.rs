@@ -13,6 +13,10 @@ pub const STORE_DIR_NAME: &str = "store";
 /// The time budget of one request to a miner, in milliseconds.
 pub const DEFAULT_MINER_TIMEOUT_MS: u64 = 30_000;
 
+/// The flag that lets the validator start on a host whose architecture differs from the lock
+/// (Dokumentasi.md section 8.5; development only).
+pub const ALLOW_ARCH_MISMATCH_FLAG: &str = "--allow-arch-mismatch";
+
 /// Why the configuration cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ConfigError {
@@ -29,6 +33,37 @@ pub enum ConfigError {
         /// Why the value was rejected.
         reason: String,
     },
+    /// An argument of the command line is not known.
+    #[error("the argument {0} is not an argument of tera-validator")]
+    UnknownArgument(String),
+}
+
+/// The command line arguments of the validator.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ValidatorArgs {
+    /// Whether the host architecture may differ from the architecture of the task lock
+    /// (section 8.5; development only).
+    pub allow_arch_mismatch: bool,
+}
+
+impl ValidatorArgs {
+    /// Read the arguments of the command line.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::UnknownArgument`] when an argument is not known.
+    pub fn parse(args: &[String]) -> Result<Self, ConfigError> {
+        let mut allow_arch_mismatch = false;
+        for arg in args {
+            match arg.as_str() {
+                ALLOW_ARCH_MISMATCH_FLAG => allow_arch_mismatch = true,
+                other => return Err(ConfigError::UnknownArgument(other.to_string())),
+            }
+        }
+        Ok(Self {
+            allow_arch_mismatch,
+        })
+    }
 }
 
 /// The configuration of the validator.
@@ -52,6 +87,8 @@ pub struct ValidatorConfig {
     pub store_dir: PathBuf,
     /// The image of the sandbox of the round.
     pub sandbox_image: Option<String>,
+    /// Whether the host architecture may differ from the architecture of the task lock.
+    pub allow_arch_mismatch: bool,
 }
 
 impl ValidatorConfig {
@@ -62,6 +99,17 @@ impl ValidatorConfig {
     /// Returns [`ConfigError`] when a variable is missing or holds a value the validator
     /// cannot read. `PGFIN_NETWORK` and `PGFIN_NETUID` have no default.
     pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_env_with_args(&[])
+    }
+
+    /// Read the configuration from the environment and the arguments of the command line.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError`] when an argument is not known, when a variable is missing,
+    /// or when a variable holds a value the validator cannot read.
+    pub fn from_env_with_args(args: &[String]) -> Result<Self, ConfigError> {
+        let parsed = ValidatorArgs::parse(args)?;
         let network = required("PGFIN_NETWORK")?;
         let netuid = number("PGFIN_NETUID")?;
         let runtime_dir = required("PGFIN_RUNTIME_DIR")?;
@@ -95,6 +143,7 @@ impl ValidatorConfig {
             owner_hotkey,
             store_dir,
             sandbox_image,
+            allow_arch_mismatch: parsed.allow_arch_mismatch,
         })
     }
 }
@@ -134,4 +183,30 @@ fn optional_number(name: &'static str) -> Result<Option<u64>, ConfigError> {
         value,
         reason: "the value is not a number".to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ALLOW_ARCH_MISMATCH_FLAG, ConfigError, ValidatorArgs};
+
+    #[test]
+    fn arch_mismatch_flag_is_off_by_default() {
+        let args = ValidatorArgs::parse(&[]).expect("no argument is valid");
+        assert!(!args.allow_arch_mismatch);
+    }
+
+    #[test]
+    fn arch_mismatch_flag_is_read_from_the_arguments() {
+        let args = ValidatorArgs::parse(&[ALLOW_ARCH_MISMATCH_FLAG.to_string()])
+            .expect("the flag is valid");
+        assert!(args.allow_arch_mismatch);
+    }
+
+    #[test]
+    fn an_unknown_argument_is_refused() {
+        assert_eq!(
+            ValidatorArgs::parse(&["--nope".to_string()]),
+            Err(ConfigError::UnknownArgument("--nope".to_string()))
+        );
+    }
 }
