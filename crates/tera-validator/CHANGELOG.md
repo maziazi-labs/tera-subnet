@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0-rc.1](https://github.com/maziazi-labs/tera-subnet/compare/v1.1.1-rc.1...v1.2.0-rc.1) (2026-12-28)
+
+
+### Features
+
+* **validator:** take the sandbox image and the architecture from the task lock ([#159](https://github.com/maziazi-labs/tera-subnet/issues/159)) ([06b73ee](https://github.com/maziazi-labs/tera-subnet/commit/06b73ee1c0c0c0edc18cc6a2737c501754fe0da4))
+
 ## [1.1.1-rc.1](https://github.com/maziazi-labs/tera-subnet/compare/v1.1.0-rc.1...v1.1.1-rc.1) (2026-12-23)
 
 

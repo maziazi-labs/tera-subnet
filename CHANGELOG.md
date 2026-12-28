@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.0-rc.1](https://github.com/maziazi-labs/tera-subnet/compare/v1.1.1-rc.1...v1.2.0-rc.1) (2026-12-28)
+
+
+### Features
+
+* **validator:** take the sandbox image and the architecture from the task lock ([#159](https://github.com/maziazi-labs/tera-subnet/issues/159)) ([06b73ee](https://github.com/maziazi-labs/tera-subnet/commit/06b73ee1c0c0c0edc18cc6a2737c501754fe0da4))
+
+
+### Bug Fixes
+
+* **ci:** run the protected set check only on pull requests ([#161](https://github.com/maziazi-labs/tera-subnet/issues/161)) ([7876827](https://github.com/maziazi-labs/tera-subnet/commit/78768278281f6a4029e4f98004a2a07d29b27dd5)), refs [#158](https://github.com/maziazi-labs/tera-subnet/issues/158) [#129](https://github.com/maziazi-labs/tera-subnet/issues/129)
+* **sidecar-client:** embed the committed schema in the test binary ([#162](https://github.com/maziazi-labs/tera-subnet/issues/162)) ([8d7b7bb](https://github.com/maziazi-labs/tera-subnet/commit/8d7b7bbe22ac0ff6efd1152b8fb49ad6302d9792))
+
 ## [1.1.1-rc.1](https://github.com/maziazi-labs/tera-subnet/compare/v1.1.0-rc.1...v1.1.1-rc.1) (2026-12-23)
 
 
