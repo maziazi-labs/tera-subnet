@@ -45,7 +45,7 @@
     "deny.toml":
       "079815418ed37278f0e61b6b2d8f7a7efd9f6d313f0f8d9402fb0ac147887cd8",
     "release-gates.toml":
-      "fcd8ef1ae6667e21b4acd940d72942c6d68fbb60a405077c69ff1c605d58c36f",
+      "dd0d33b29dddaac214684f3d66123ca8535e447e6250fd5eeb08903458eca7a9",
     "release-please-config.json":
       "4dc7f527d5f9d0f6d0b4edf108d0d96e6710e898b2cef27e199ea219af0a6b53",
     "rust-toolchain.toml":
