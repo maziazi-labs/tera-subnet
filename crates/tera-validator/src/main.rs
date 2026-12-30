@@ -2,10 +2,11 @@
 //!
 //! Specification: Dokumentasi.md section 6.5, section 6.6, and section 8.4. Work lane: lane:sandbox and lane:chain. Built by CM-16, CM-20, CM-21.
 //!
-//! The validator runs one round: it reads the metagraph through its sidecar, it asks
-//! every miner of the subnet, it measures the answers in the sandbox, it scores them,
-//! it ratchets the champion of the task, it writes the record of the round, and it
-//! submits the weights of the round through the sidecar.
+//! The validator stays up and plays every round until it is stopped: it reads the
+//! metagraph through its sidecar, it asks every miner of the subnet, it measures the
+//! answers in the sandbox, it scores them, it ratchets the champion of the task, it
+//! writes the record of the round, and it submits the weights of the round through the
+//! sidecar. `--once` keeps the old behavior: one round and exit.
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -15,7 +16,6 @@ use blake2::Blake2b;
 use blake2::digest::Digest;
 use blake2::digest::consts::U32;
 use tera_core::config::{deadline_block, round_id as round_of_block, task_for_round};
-use tera_core::types::RoundRecord;
 use tera_sandbox::{DockerSandbox, Sandbox, SandboxImage};
 use tera_sidecar_client::{Sidecar, UdsSidecar};
 use tera_tasks::TaskLock;
@@ -23,6 +23,7 @@ use tera_validator::config::ValidatorConfig;
 use tera_validator::evaluator::Evaluator;
 use tera_validator::miner_client::MinerClient;
 use tera_validator::round::{ChainReader, RoundRunner, SidecarChain};
+use tera_validator::service::{RoundBuilder, Service, Shutdown, ShutdownTrigger, report};
 use tera_validator::store::Store;
 use tera_validator::tasks::EmbeddedTasks;
 use tera_validator::weights::{LOCAL_NETWORK, WeightSetter};
@@ -30,12 +31,16 @@ use tera_validator::weights::{LOCAL_NETWORK, WeightSetter};
 /// The time budget of the reader of the sandbox, in milliseconds.
 const READER_TIMEOUT_MS: u32 = 30_000;
 
+/// The flag that keeps the old behavior: run one round and exit.
+const ONCE_FLAG: &str = "--once";
+
 /// The lock of the tasks, embedded into the binary like the specifications.
 const TASKS_LOCK: &str = include_str!("../../tera-tasks/lock.json");
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let config = read_config();
+    let (once, args) = split_once(std::env::args().skip(1).collect());
+    let config = read_config(&args);
 
     println!(
         "tera-validator: network {}, netuid {}",
@@ -74,6 +79,45 @@ async fn main() -> ExitCode {
     }
 
     let chain: Arc<dyn ChainReader> = Arc::new(SidecarChain::new(Arc::clone(&sidecar)));
+    let store = Store::new(&config.store_dir);
+    let builder = round_builder(&config, &sidecar, &chain, &setter, &store);
+
+    if once {
+        return run_once(&config, &chain, builder.as_ref()).await;
+    }
+
+    let (trigger, shutdown) = Shutdown::new();
+    spawn_sigterm(trigger);
+    let service = Service::new(chain, store, config.netuid, builder);
+    service.run(shutdown).await;
+    println!("tera-validator: the service stopped");
+    ExitCode::SUCCESS
+}
+
+/// Split the `--once` flag from the arguments of the validator.
+fn split_once(args: Vec<String>) -> (bool, Vec<String>) {
+    let once = args.iter().any(|arg| arg == ONCE_FLAG);
+    let rest = args.into_iter().filter(|arg| arg != ONCE_FLAG).collect();
+    (once, rest)
+}
+
+/// Read the configuration from the environment and the arguments of the command line.
+fn read_config(args: &[String]) -> ValidatorConfig {
+    match ValidatorConfig::from_env_with_args(args) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("tera-validator: {error}");
+            std::process::exit(2);
+        }
+    }
+}
+
+/// Play the round the chain is in once and exit, as the soak of the testnet expects.
+async fn run_once(
+    config: &ValidatorConfig,
+    chain: &Arc<dyn ChainReader>,
+    build: &RoundBuilder,
+) -> ExitCode {
     let snapshot = match chain.snapshot(config.netuid, &[]).await {
         Ok(snapshot) => snapshot,
         Err(error) => {
@@ -85,39 +129,13 @@ async fn main() -> ExitCode {
     let task_id = task_for_round(round_id);
     println!("tera-validator: the chain is in the round {round_id}, task {task_id}");
 
-    let resolved = match sandbox_image(&config, task_id) {
-        Ok(image) => image,
+    let runner = match build(snapshot.block, round_id) {
+        Ok(runner) => runner,
         Err(error) => {
             eprintln!("tera-validator: {error}");
             return ExitCode::from(2);
         }
     };
-    if resolved.digest.is_empty() {
-        report_unpinned_image(&resolved.reference);
-    }
-    let sandbox: Arc<dyn Sandbox> = Arc::new(DockerSandbox::new(
-        resolved.reference.clone(),
-        READER_TIMEOUT_MS,
-    ));
-    let evaluator = Arc::new(Evaluator::new(sandbox));
-
-    let client = Arc::new(MinerClient::new(
-        Arc::clone(&sidecar),
-        config.allow_private_miners,
-        request_budget(snapshot.block, round_id, config.miner_timeout_ms),
-    ));
-    let runner = RoundRunner::new(
-        chain,
-        client,
-        evaluator,
-        setter,
-        Store::new(&config.store_dir),
-        Arc::new(EmbeddedTasks::new()),
-        config.netuid,
-    )
-    .with_owner_hotkey(config.owner_hotkey.clone())
-    .with_digests(task_lock_digest(), resolved.digest);
-
     let record = match runner.run(round_id).await {
         Ok(record) => record,
         Err(error) => {
@@ -125,7 +143,6 @@ async fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-
     println!(
         "tera-validator: round {} task {} with {} answers",
         record.round_id,
@@ -141,46 +158,99 @@ async fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Read the configuration from the environment and the arguments of the command line.
-fn read_config() -> ValidatorConfig {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match ValidatorConfig::from_env_with_args(&args) {
-        Ok(config) => config,
+/// The builder of the runner of one round for the service of the binary.
+///
+/// The service calls it again for every round, so the task of the round, the image of
+/// the sandbox from its lock entry, and the budget of the requests are resolved again
+/// for every round.
+fn round_builder(
+    config: &ValidatorConfig,
+    sidecar: &Arc<dyn Sidecar>,
+    chain: &Arc<dyn ChainReader>,
+    setter: &Arc<WeightSetter>,
+    store: &Store,
+) -> Arc<RoundBuilder> {
+    let config = config.clone();
+    let sidecar = Arc::clone(sidecar);
+    let chain = Arc::clone(chain);
+    let setter = Arc::clone(setter);
+    let store = store.clone();
+    Arc::new(move |block, round_id| {
+        round_runner(&config, &sidecar, &chain, &setter, &store, block, round_id)
+    })
+}
+
+/// Build the runner of one round: the image of the task, the evaluator, the client with
+/// the request budget of the round, and the digests of the lock and of the image.
+fn round_runner(
+    config: &ValidatorConfig,
+    sidecar: &Arc<dyn Sidecar>,
+    chain: &Arc<dyn ChainReader>,
+    setter: &Arc<WeightSetter>,
+    store: &Store,
+    block: u64,
+    round_id: u64,
+) -> Result<RoundRunner, String> {
+    let task_id = task_for_round(round_id);
+    let resolved = sandbox_image(config, task_id)?;
+    if resolved.digest.is_empty() {
+        report_unpinned_image(&resolved.reference);
+    }
+    let sandbox: Arc<dyn Sandbox> = Arc::new(DockerSandbox::new(
+        resolved.reference.clone(),
+        READER_TIMEOUT_MS,
+    ));
+    let evaluator = Arc::new(Evaluator::new(sandbox));
+    let client = Arc::new(MinerClient::new(
+        Arc::clone(sidecar),
+        config.allow_private_miners,
+        request_budget(block, round_id, config.miner_timeout_ms),
+    ));
+    Ok(RoundRunner::new(
+        Arc::clone(chain),
+        client,
+        evaluator,
+        Arc::clone(setter),
+        store.clone(),
+        Arc::new(EmbeddedTasks::new()),
+        config.netuid,
+    )
+    .with_owner_hotkey(config.owner_hotkey.clone())
+    .with_digests(task_lock_digest(), resolved.digest))
+}
+
+/// Ask the service to stop when the operator sends SIGTERM.
+///
+/// The round in flight finishes its write before the service returns; the process then
+/// exits with code 0.
+#[cfg(unix)]
+async fn wait_for_sigterm() {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    match signal(SignalKind::terminate()) {
+        Ok(mut term) => {
+            term.recv().await;
+        }
         Err(error) => {
-            eprintln!("tera-validator: {error}");
-            std::process::exit(2);
+            eprintln!("tera-validator: cannot listen for SIGTERM: {error}");
+            std::future::pending::<()>().await;
         }
     }
 }
 
-/// Tell what the round of the validator did.
-fn report(record: &RoundRecord) {
-    match record.champion_after.as_ref() {
-        Some(champion) => println!(
-            "tera-validator: the champion of the task {} holds {} rows since the round {}",
-            champion.task_id, champion.r, champion.round_id
-        ),
-        None => println!("tera-validator: the task holds no champion"),
-    }
-    match record.submitted.as_ref() {
-        Some(submitted) if submitted.ok => println!(
-            "tera-validator: set_weights accepted at block {}",
-            submitted
-                .block
-                .map_or_else(|| "unknown".to_string(), |block| block.to_string())
-        ),
-        Some(submitted) => println!(
-            "tera-validator: set_weights refused: {}",
-            submitted
-                .error_code
-                .clone()
-                .unwrap_or_else(|| "unknown".to_string())
-        ),
-        None => println!("tera-validator: set_weights skipped"),
-    }
-    if record.late_start {
-        println!("tera-validator: the validator started after the deadline block");
-    }
+/// A platform without SIGTERM runs until it is killed.
+#[cfg(not(unix))]
+async fn wait_for_sigterm() {
+    std::future::pending::<()>().await;
+}
+
+/// Spawn the task that stops the service on SIGTERM.
+fn spawn_sigterm(trigger: ShutdownTrigger) {
+    tokio::spawn(async move {
+        wait_for_sigterm().await;
+        println!("tera-validator: SIGTERM received; the round in flight finishes before the stop");
+        trigger.trigger();
+    });
 }
 
 /// The time budget of one request to a miner.
@@ -363,13 +433,14 @@ fn sandbox_image(config: &ValidatorConfig, task_id: &str) -> Result<ResolvedImag
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::time::Duration;
 
     use tera_sandbox::family_of_task;
     use tera_validator::config::ValidatorConfig;
 
     use super::{
-        TASKS_LOCK, check_arch, image_digest_of, lock_image, same_arch, sandbox_image,
-        task_lock_digest, task_lock_of,
+        ONCE_FLAG, TASKS_LOCK, check_arch, image_digest_of, lock_image, request_budget, same_arch,
+        sandbox_image, split_once, task_lock_digest, task_lock_of,
     };
 
     /// The five tasks of the subnet.
@@ -513,5 +584,44 @@ mod tests {
             .expect("the override resolves without the lock");
         assert_eq!(resolved.reference, "tera-sandbox-tpch:local");
         assert_eq!(resolved.digest, "");
+    }
+
+    #[test]
+    fn the_once_flag_is_kept_out_of_the_configuration_arguments() {
+        let (once, rest) = split_once(vec![
+            ONCE_FLAG.to_string(),
+            "--allow-arch-mismatch".to_string(),
+        ]);
+        assert!(once, "the flag turns the one round mode on");
+        assert_eq!(
+            rest,
+            vec!["--allow-arch-mismatch".to_string()],
+            "the rest of the arguments reach the configuration"
+        );
+    }
+
+    #[test]
+    fn the_service_is_the_default_without_the_once_flag() {
+        let (once, rest) = split_once(vec!["--allow-arch-mismatch".to_string()]);
+        assert!(
+            !once,
+            "without the flag the validator plays round after round"
+        );
+        assert_eq!(rest, vec!["--allow-arch-mismatch".to_string()]);
+    }
+
+    #[test]
+    fn the_request_budget_follows_the_block_of_the_round() {
+        // Round 0 opens at the block 0 and its deadline block is 50.
+        assert_eq!(
+            request_budget(10, 0, 30_000),
+            Duration::from_secs(480),
+            "the budget is the time left until the deadline block"
+        );
+        assert_eq!(
+            request_budget(50, 0, 30_000),
+            Duration::from_secs(30),
+            "the timeout of the operator is the floor of the budget"
+        );
     }
 }

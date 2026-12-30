@@ -18,6 +18,7 @@
 # The mode soak asks the miners of the metagraph, so it needs a subnet with at least
 # three distinct miner endpoints, it walks the rounds of the chain instead of calling
 # the validator ten times in one block, and it waits for the reveal of the weights.
+# Every call of the validator carries --once, so one process plays one round.
 #
 # The password of a wallet never goes on the command line; set BT_WALLET_PASSWORD_FILE
 # when the wallets of the check have one.
@@ -279,7 +280,7 @@ run_validator() {
     PGFIN_RUNTIME_DIR="$VALIDATOR_RUNTIME_DIR" \
     PGFIN_TARGET="$MINER_TARGET" \
     PGFIN_MINER_TIMEOUT_MS="${PGFIN_MINER_TIMEOUT_MS:-30000}" \
-        "$BIN_DIR/tera-validator" 2>&1 | tee -a /tmp/tera-validator.log
+        "$BIN_DIR/tera-validator" --once 2>&1 | tee -a /tmp/tera-validator.log
     status="${PIPESTATUS[0]}"
     return "$status"
 }

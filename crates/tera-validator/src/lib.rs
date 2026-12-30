@@ -9,6 +9,7 @@ pub mod config;
 pub mod evaluator;
 pub mod miner_client;
 pub mod round;
+pub mod service;
 pub mod skeleton;
 pub mod ss58;
 pub mod store;
